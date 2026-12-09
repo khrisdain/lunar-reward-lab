@@ -203,8 +203,11 @@ def plot_curves(curves: pd.DataFrame, out: Path) -> None:
             agg = g.groupby("bin")[col].agg(["mean", ci95]).reset_index()
             agg = agg[g.groupby("bin")["seed"].nunique().values == g["seed"].nunique()]
             x = agg["bin"] / 1e6
+            lo, hi = agg["mean"] - agg["ci95"], agg["mean"] + agg["ci95"]
+            if col == "timeout_rate":  # a share can't leave [0, 1]
+                lo, hi = lo.clip(0, 1), hi.clip(0, 1)
             ax.fill_between(
-                x, agg["mean"] - agg["ci95"], agg["mean"] + agg["ci95"],
+                x, lo, hi,
                 color=COLORS[variant], alpha=0.15, linewidth=0,
             )  # fmt: skip
             ax.plot(x, agg["mean"], color=COLORS[variant], linewidth=2, label=LABELS[variant])
@@ -267,7 +270,7 @@ def plot_outcomes(runs: pd.DataFrame, out: Path) -> None:
         runs.groupby("variant")[[f"det_n_{k}" for k in OUTCOME_ORDER]].sum().sum(axis=1).iloc[0]
     )
     fig.suptitle(
-        f"How evaluation episodes ended on the unshaped game ({n} episodes per variant)",
+        f"How evaluation episodes ended on the unshaped game ({n:,} episodes per variant)",
         x=0.01, ha="left", fontsize=12, color=TEXT,
     )  # fmt: skip
     fig.tight_layout(rect=(0, 0.08, 1, 0.94))

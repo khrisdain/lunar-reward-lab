@@ -55,9 +55,10 @@ class UprightBonus(gym.Wrapper):
     rest ends the episode and stops the payments, so the best strategy is to never
     come to rest.
 
-    What PPO actually found: land on the pad, then tap the side engines on ~40% of
-    frames. The game only ends a landing once the lander's physics body stops moving
-    and falls asleep; the taps keep it awake, at 0.03 fuel each, until the timeout.
+    What PPO actually found, in 9 of 10 seeds: land on the pad, then tap the side
+    engines on ~40% of frames. The game only ends a landing once the lander's physics
+    body stops moving and falls asleep; the taps keep it awake, at 0.03 fuel each,
+    until the timeout. The tenth seed hovers in the air instead.
     """
 
     def __init__(self, env: gym.Env, bonus: float = 1.0):

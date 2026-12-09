@@ -1,7 +1,7 @@
 # PPO hyperparameters for LunarLander-v3.
 # Taken from the RL Baselines3 Zoo's tuned settings for LunarLander, which solve it
 # in about 1M steps. All four reward variants use exactly these, so any difference in
-# behaviour comes from the reward alone.
+# behavior comes from the reward alone.
 n_envs: 16          # parallel copies of the game feeding one learner
 total_timesteps: 1_500_000
 ppo:

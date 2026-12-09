@@ -2,7 +2,7 @@
 
 A shaped reward can flatter an agent: the stalling agent earns a big *shaped* score
 while never finishing a landing. So evaluation always uses the "baseline" variant, whatever the
-agent was trained on, and it reports behaviour (how episodes ended, fuel used) as
+agent was trained on, and it reports behavior (how episodes ended, fuel used) as
 well as the score.
 
 Each run is evaluated two ways:
@@ -11,7 +11,7 @@ Each run is evaluated two ways:
     eval_stochastic.json  sampled: actions drawn from the policy, exactly as in training
 
 They can disagree sharply. The hacked agent sits on the pad and stays awake by
-randomly tapping its side engines. Forced to always pick its single favourite action
+randomly tapping its side engines. Forced to always pick its single favorite action
 (do nothing), it falls still, the game counts a landing, and the hack disappears.
 Deterministic evaluation alone would hide it.
 

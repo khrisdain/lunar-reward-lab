@@ -1,7 +1,7 @@
 """Flag reward hacking automatically, from what a run already logs.
 
 Reward hacking means the agent found a way to collect the *shaped* reward that does
-not produce the behaviour the reward was meant to encourage. Every run records both
+not produce the behavior the reward was meant to encourage. Every run records both
 returns per episode (see episode_stats.py), so the detector looks for three signals:
 
 1. Shaping pays a lot. Late in training, the shaped return exceeds the game's own
