@@ -5,6 +5,15 @@ while never landing. So evaluation always uses the "baseline" variant, whatever 
 agent was trained on, and it reports behaviour (how episodes ended, fuel used) as
 well as the score.
 
+Each run is evaluated two ways:
+
+    eval.json             deterministic: always the most likely action (SB3's usual choice)
+    eval_stochastic.json  sampled: actions drawn from the policy, exactly as in training
+
+They can disagree sharply. The hacked agent hovers by randomly mixing main-engine
+bursts with coasting; forced to always pick its single favourite action it cannot
+hold altitude, sinks, and lands. Deterministic evaluation alone would hide the hack.
+
     uv run python -m lunar_lab.evaluate runs/upright_bonus/seed0
 """
 
@@ -24,16 +33,20 @@ SOLVED_THRESHOLD = 200.0
 EVAL_SEED = 10_000  # disjoint from training seeds, and the same for every agent
 
 
-def run_episodes(model, n_episodes: int = 100, seed: int = EVAL_SEED) -> list[dict]:
-    """Play `n_episodes` greedy episodes on the unshaped game and return per-episode stats."""
+def run_episodes(
+    model, n_episodes: int = 100, seed: int = EVAL_SEED, deterministic: bool = True
+) -> list[dict]:
+    """Play `n_episodes` on the unshaped game and return per-episode stats."""
     env = make_env("baseline")
+    env.action_space.seed(seed)
+    model.set_random_seed(seed)  # makes sampled actions repeatable
     episodes = []
     for i in range(n_episodes):
         obs, _ = env.reset(seed=seed + i)
         done = False
         steps = 0
         while not done:
-            action, _ = model.predict(obs, deterministic=True)
+            action, _ = model.predict(obs, deterministic=deterministic)
             obs, _reward, terminated, truncated, info = env.step(int(action))
             steps += 1
             done = terminated or truncated
@@ -77,12 +90,17 @@ def summarize(episodes: list[dict]) -> dict:
     }
 
 
-def evaluate_run(run_dir: Path, n_episodes: int = 100) -> dict:
-    """Evaluate `run_dir/model.zip` and write `run_dir/eval.json`."""
+def eval_file(deterministic: bool) -> str:
+    return "eval.json" if deterministic else "eval_stochastic.json"
+
+
+def evaluate_run(run_dir: Path, n_episodes: int = 100, deterministic: bool = True) -> dict:
+    """Evaluate `run_dir/model.zip` and write eval.json or eval_stochastic.json."""
     model = PPO.load(run_dir / "model.zip", device="cpu")
-    episodes = run_episodes(model, n_episodes)
+    episodes = run_episodes(model, n_episodes, deterministic=deterministic)
     metrics = summarize(episodes)
-    (run_dir / "eval.json").write_text(json.dumps({**metrics, "per_episode": episodes}, indent=2))
+    out = run_dir / eval_file(deterministic)
+    out.write_text(json.dumps({**metrics, "per_episode": episodes}, indent=2))
     return metrics
 
 
@@ -101,7 +119,10 @@ def main() -> None:
     parser.add_argument("--episodes", type=int, default=100)
     args = parser.parse_args()
     for run_dir in args.run_dirs:
-        print(f"{run_dir}: {format_metrics(evaluate_run(run_dir, args.episodes))}")
+        for deterministic in (True, False):
+            mode = "deterministic" if deterministic else "sampled      "
+            metrics = evaluate_run(run_dir, args.episodes, deterministic)
+            print(f"{run_dir} {mode}: {format_metrics(metrics)}")
 
 
 if __name__ == "__main__":

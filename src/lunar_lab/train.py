@@ -7,7 +7,8 @@ Writes to runs/<variant>/seed<N>/:
     model.zip     the trained policy
     monitor/      one CSV per parallel env: shaped return, true return, outcome per episode
     run.json      what was run, how long it took
-    eval.json     100-episode evaluation on the unshaped game (see evaluate.py)
+    eval.json             100 deterministic episodes on the unshaped game (see evaluate.py)
+    eval_stochastic.json  the same with sampled actions, as the agent behaved in training
 """
 
 import argparse
@@ -39,7 +40,7 @@ def train(
     eval_episodes: int = 100,
     verbose: int = 0,
 ) -> dict:
-    """Train one run and return its evaluation metrics."""
+    """Train one run, evaluate it both ways, and return the deterministic metrics."""
     # A 64x64 network is too small to benefit from threads or the GPU; one thread
     # per run lets several runs train side by side on separate cores.
     torch.set_num_threads(1)
@@ -78,7 +79,8 @@ def train(
             indent=2,
         )
     )
-    return evaluate_run(run_dir, eval_episodes)
+    evaluate_run(run_dir, eval_episodes, deterministic=False)
+    return evaluate_run(run_dir, eval_episodes, deterministic=True)
 
 
 def main() -> None:

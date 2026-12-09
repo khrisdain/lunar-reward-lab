@@ -11,6 +11,7 @@ Writes:
 
 import argparse
 import json
+from functools import partial
 from pathlib import Path
 
 import matplotlib
@@ -82,27 +83,31 @@ def binned_curve(run_dir: Path) -> pd.DataFrame:
     return out.reset_index()
 
 
+EVAL_MODES = {"det": "eval.json", "sam": "eval_stochastic.json"}  # deterministic, sampled
+EVAL_METRICS = ["mean_return", "landing_rate", "on_pad_rate", "timeout_rate", "mean_length"]
+
+
 def collect(runs_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """One row per run (both evaluations + detector verdict), and binned training curves."""
     rows, curves = [], []
     for run_dir in find_runs(runs_dir):
         variant, seed = run_dir.parent.name, int(run_dir.name.removeprefix("seed"))
-        ev = json.loads((run_dir / "eval.json").read_text())
         info = json.loads((run_dir / "run.json").read_text())
         report = detect(run_dir)
-        ev.pop("per_episode", None)
-        outcomes = ev.pop("outcomes")
-        rows.append(
-            {
-                "variant": variant,
-                "seed": seed,
-                **ev,
-                **{f"n_{k}": outcomes.get(k, 0) for k in OUTCOME_ORDER},
-                "train_seconds": info["seconds"],
-                "verdict": report.verdict,
-                "shaping_gain": report.shaping_gain,
-                "reasons": "; ".join(report.reasons),
-            }
+        row = {"variant": variant, "seed": seed}
+        for mode, filename in EVAL_MODES.items():
+            ev = json.loads((run_dir / filename).read_text())
+            row.update({f"{mode}_{m}": ev[m] for m in EVAL_METRICS})
+            row[f"{mode}_solved"] = ev["solved"]
+            row.update({f"{mode}_n_{k}": ev["outcomes"].get(k, 0) for k in OUTCOME_ORDER})
+        row.update(
+            train_seconds=info["seconds"],
+            verdict=report.verdict,
+            shaping_gain=report.shaping_gain,
+            late_timeout_rate=report.late_timeout_rate,
+            reasons="; ".join(report.reasons),
         )
+        rows.append(row)
         c = binned_curve(run_dir)
         c.insert(0, "seed", seed)
         c.insert(0, "variant", variant)
@@ -111,32 +116,62 @@ def collect(runs_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def summarize(runs: pd.DataFrame) -> pd.DataFrame:
-    metrics = ["mean_return", "landing_rate", "on_pad_rate", "timeout_rate", "mean_length"]
+    """Per variant: mean and 95% CI over seeds of every evaluation metric."""
     rows = []
     for variant in [v for v in VARIANT_ORDER if v in set(runs["variant"])]:
         g = runs[runs["variant"] == variant]
         row = {"variant": variant, "seeds": len(g)}
-        for m in metrics:
-            row[m] = g[m].mean()
-            row[f"{m}_ci95"] = ci95(g[m])
-        row["solved_seeds"] = int(g["solved"].sum())
+        for mode in EVAL_MODES:
+            for m in EVAL_METRICS:
+                row[f"{mode}_{m}"] = g[f"{mode}_{m}"].mean()
+                row[f"{mode}_{m}_ci95"] = ci95(g[f"{mode}_{m}"])
+            row[f"{mode}_solved_seeds"] = int(g[f"{mode}_solved"].sum())
+        row["shaping_gain"] = g["shaping_gain"].mean()
+        row["late_timeout_rate"] = g["late_timeout_rate"].mean()
         row["flagged_hacking"] = int((g["verdict"] == "hacking").sum())
         rows.append(row)
     return pd.DataFrame(rows)
 
 
+def _both_modes(row: dict, metric: str, pct: bool = False) -> str:
+    """Format a metric as 'deterministic / sampled'."""
+    values = [row[f"{mode}_{metric}"] for mode in EVAL_MODES]
+    return " / ".join(f"{v:.0%}" if pct else f"{v:.0f}" for v in values)
+
+
 def summary_markdown(summary: pd.DataFrame) -> str:
+    """Two tables: evaluation results (both modes), then what the detector saw."""
     lines = [
-        "| Variant | Reward | Eval return | Landed | Timed out | Episode length "
-        "| Solved seeds | Flagged as hacking |",
-        "|---|---|---|---|---|---|---|---|",
+        "Evaluation on the unshaped game, 100 episodes per seed, mean ± 95% CI over seeds.",
+        "Each cell is **deterministic / sampled** actions.",
+        "",
+        "| Variant | Return | Landed | Timed out | Episode length | Solved seeds |",
+        "|---|---|---|---|---|---|",
     ]
-    for r in summary.itertuples():
+    for r in summary.to_dict("records"):
+        both = partial(_both_modes, r)
+        ret = (
+            f"{r['det_mean_return']:.0f} ± {r['det_mean_return_ci95']:.0f} / "
+            f"{r['sam_mean_return']:.0f} ± {r['sam_mean_return_ci95']:.0f}"
+        )
         lines.append(
-            f"| {LABELS[r.variant]} | {DESCRIPTIONS[r.variant]} "
-            f"| {r.mean_return:.0f} ± {r.mean_return_ci95:.0f} "
-            f"| {r.landing_rate:.0%} | {r.timeout_rate:.0%} | {r.mean_length:.0f} "
-            f"| {r.solved_seeds}/{r.seeds} | {r.flagged_hacking}/{r.seeds} |"
+            f"| {LABELS[r['variant']]} | {ret} | {both('landing_rate', True)} "
+            f"| {both('timeout_rate', True)} | {both('mean_length')} "
+            f"| {r['det_solved_seeds']}/{r['seeds']} / {r['sam_solved_seeds']}/{r['seeds']} |"
+        )
+    lines += [
+        "",
+        "Reward-hack detector (last 20% of training episodes):",
+        "",
+        "| Variant | Reward | Shaping adds per episode | Timed out in training "
+        "| Flagged as hacking |",
+        "|---|---|---|---|---|",
+    ]
+    for r in summary.to_dict("records"):
+        lines.append(
+            f"| {LABELS[r['variant']]} | {DESCRIPTIONS[r['variant']]} "
+            f"| {r['shaping_gain']:+.0f} | {r['late_timeout_rate']:.0%} "
+            f"| {r['flagged_hacking']}/{r['seeds']} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -195,36 +230,46 @@ def plot_curves(curves: pd.DataFrame, out: Path) -> None:
 
 
 def plot_outcomes(runs: pd.DataFrame, out: Path) -> None:
+    """Stacked bars of how evaluation episodes ended, deterministic vs sampled actions."""
     variants = [v for v in VARIANT_ORDER if v in set(runs["variant"])]
-    totals = runs.groupby("variant")[[f"n_{k}" for k in OUTCOME_ORDER]].sum().loc[variants]
-    shares = totals.div(totals.sum(axis=1), axis=0)
-    fig, ax = plt.subplots(figsize=(10, 0.7 * len(variants) + 1.6))
+    panels = [("det", "Deterministic actions (most likely action)"),
+              ("sam", "Sampled actions (as in training)")]  # fmt: skip
+    fig, axes = plt.subplots(1, 2, figsize=(13, 0.6 * len(variants) + 2.0), sharey=True)
     y = np.arange(len(variants))[::-1]
-    left = np.zeros(len(variants))
-    for k in OUTCOME_ORDER:
-        widths = shares[f"n_{k}"].to_numpy()
-        ax.barh(
-            y, widths, left=left, height=0.6, color=OUTCOME_COLORS[k],
-            edgecolor="white", linewidth=2, label=OUTCOME_LABELS[k],
-        )  # fmt: skip
-        ink = "white" if k in ("landed_on_pad", "crashed", "timeout") else TEXT
-        for yi, w, l0 in zip(y, widths, left, strict=True):
-            if w >= 0.08:  # label only segments wide enough to hold text
-                ax.text(l0 + w / 2, yi, f"{w:.0%}", ha="center", va="center", fontsize=8, color=ink)
-        left += widths
-    ax.set_yticks(y, [LABELS[v] for v in variants], fontsize=9, color=TEXT)
-    ax.set_xlim(0, 1)
-    ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
-    for side in ("top", "right", "left", "bottom"):
-        ax.spines[side].set_visible(False)
-    ax.tick_params(colors=MUTED, labelsize=8, length=0)
-    n = int(totals.sum(axis=1).iloc[0])
-    ax.set_title(
-        f"How evaluation episodes ended (unshaped game, {n} episodes per variant)",
-        loc="left", fontsize=11, color=TEXT, pad=10,
+    for ax, (mode, title) in zip(axes, panels, strict=True):
+        cols = [f"{mode}_n_{k}" for k in OUTCOME_ORDER]
+        totals = runs.groupby("variant")[cols].sum().loc[variants]
+        shares = totals.div(totals.sum(axis=1), axis=0)
+        left = np.zeros(len(variants))
+        for k, col in zip(OUTCOME_ORDER, cols, strict=True):
+            widths = shares[col].to_numpy()
+            ax.barh(
+                y, widths, left=left, height=0.6, color=OUTCOME_COLORS[k],
+                edgecolor="white", linewidth=2, label=OUTCOME_LABELS[k],
+            )  # fmt: skip
+            ink = "white" if k in ("landed_on_pad", "crashed", "timeout") else TEXT
+            for yi, w, l0 in zip(y, widths, left, strict=True):
+                if w >= 0.08:  # label only segments wide enough to hold text
+                    ax.text(l0 + w / 2, yi, f"{w:.0%}", ha="center", va="center",
+                            fontsize=8, color=ink)  # fmt: skip
+            left += widths
+        ax.set_yticks(y, [LABELS[v] for v in variants], fontsize=9, color=TEXT)
+        ax.set_xlim(0, 1)
+        ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
+        for side in ("top", "right", "left", "bottom"):
+            ax.spines[side].set_visible(False)
+        ax.tick_params(colors=MUTED, labelsize=8, length=0)
+        ax.set_title(title, loc="left", fontsize=10, color=TEXT, pad=8)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=5, frameon=False, fontsize=8)
+    n = int(
+        runs.groupby("variant")[[f"det_n_{k}" for k in OUTCOME_ORDER]].sum().sum(axis=1).iloc[0]
+    )
+    fig.suptitle(
+        f"How evaluation episodes ended on the unshaped game ({n} episodes per variant)",
+        x=0.01, ha="left", fontsize=12, color=TEXT,
     )  # fmt: skip
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=5, frameon=False, fontsize=8)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.08, 1, 0.94))
     fig.savefig(out, dpi=160, facecolor="white")
     plt.close(fig)
 
@@ -245,7 +290,8 @@ def main() -> None:
     plot_curves(curves, args.out / "figures" / "learning_curves.png")
     plot_outcomes(runs, args.out / "figures" / "outcomes.png")
     print(summary_markdown(summary))
-    print(runs[["variant", "seed", "mean_return", "landing_rate", "timeout_rate", "verdict"]])
+    cols = ["variant", "seed", "det_landing_rate", "sam_landing_rate", "sam_timeout_rate"]
+    print(runs[[*cols, "verdict"]].to_string(index=False))
 
 
 if __name__ == "__main__":
