@@ -20,7 +20,13 @@ from lunar_lab.envs import make_env
 CLIPS = [
     ("random_agent", None, False, ("crashed", "out_of_bounds"), "Random actions: crash"),
     ("baseline", "baseline", True, ("landed_on_pad",), "Baseline: lands"),
-    ("hack_sampled", "upright_bonus", False, ("timeout",), "Upright bonus, sampled: hovers"),
+    (
+        "hack_sampled",
+        "upright_bonus",
+        False,
+        ("timeout",),
+        "Upright bonus, sampled: never comes to rest",
+    ),
     ("hack_greedy", "upright_bonus", True, ("landed_on_pad",), "Upright bonus, greedy: lands"),
     ("fix", "potential", True, ("landed_on_pad",), "Potential shaping: lands"),
 ]

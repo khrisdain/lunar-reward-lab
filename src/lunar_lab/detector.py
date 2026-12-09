@@ -8,12 +8,12 @@ returns per episode (see episode_stats.py), so the detector looks for three sign
    return by more than `max_shaping_gain` per episode. Honest shaping (a time fee,
    potential-based shaping) contributes little or takes reward away.
 2. Episodes stop ending. The share of late-training or evaluation episodes cut off by
-   the time limit is above `max_timeout_rate`: the agent is stalling, e.g. hovering.
+   the time limit is above `max_timeout_rate`: the agent is stalling, e.g. refusing to come to rest.
 3. It does not land. In evaluation on the unshaped game, fewer than `min_landing_rate`
    of episodes end with the lander at rest.
 
 Signals 2 and 3 use the *worse* of the two evaluations (deterministic and sampled
-actions, see evaluate.py). A hovering agent can look fine under deterministic
+actions, see evaluate.py). A stalling agent can look fine under deterministic
 evaluation, so checking only that one would miss it.
 
 Verdict:

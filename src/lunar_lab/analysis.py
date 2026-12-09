@@ -45,7 +45,7 @@ OUTCOME_LABELS = {
     "landed_off_pad": "Landed off pad",
     "crashed": "Crashed",
     "out_of_bounds": "Flew off screen",
-    "timeout": "Timed out (hovering)",
+    "timeout": "Timed out (stalling)",
 }
 OUTCOME_COLORS = {
     "landed_on_pad": "#008a17",

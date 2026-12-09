@@ -42,7 +42,7 @@ def run_episode(env: gym.Env, seed: int | None, print_first_obs: bool) -> dict:
     #   terminated: the game itself ended it (crash, landing and coming to rest, or flying
     #               off-screen). There is no future after this state.
     #   truncated:  the 1,000-step time limit cut it off. The rocket could have kept going.
-    # Phase 3 relies on this distinction: lots of truncations is the signature of hovering.
+    # Phase 3 relies on this distinction: lots of truncations is the signature of stalling.
     while not (terminated or truncated):
         action = env.action_space.sample()
         obs, reward, terminated, truncated, _info = env.step(action)

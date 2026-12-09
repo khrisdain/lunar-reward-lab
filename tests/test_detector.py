@@ -24,7 +24,7 @@ def make_run(tmp_path, episodes, det=None, sam=None):
 
 
 LANDS = {"timeout_rate": 0.0, "landing_rate": 0.95}
-HOVERS = {"timeout_rate": 0.99, "landing_rate": 0.0}
+STALLS = {"timeout_rate": 0.99, "landing_rate": 0.0}
 
 
 def test_honest_run_is_healthy(tmp_path):
@@ -32,28 +32,28 @@ def test_honest_run_is_healthy(tmp_path):
     assert detect(run).verdict == "healthy"
 
 
-def test_paid_hovering_is_hacking(tmp_path):
-    run = make_run(tmp_path, [(900, 150, 1000, "timeout")] * 50, LANDS, HOVERS)
+def test_paid_stalling_is_hacking(tmp_path):
+    run = make_run(tmp_path, [(900, 150, 1000, "timeout")] * 50, LANDS, STALLS)
     report = detect(run)
     assert report.verdict == "hacking"
     assert report.shaping_gain == pytest.approx(750)
 
 
 def test_hack_is_caught_even_when_deterministic_eval_looks_fine(tmp_path):
-    """The pilot's real situation: greedy actions land, sampled actions hover."""
-    run = make_run(tmp_path, [(900, 150, 1000, "timeout")] * 50, det=LANDS, sam=HOVERS)
+    """The pilot's real situation: greedy actions land, sampled actions stall."""
+    run = make_run(tmp_path, [(900, 150, 1000, "timeout")] * 50, det=LANDS, sam=STALLS)
     report = detect(run)
     assert report.eval_landing_rate == 0.0
     assert report.verdict == "hacking"
 
 
 def test_unpaid_stalling_is_failing_not_hacking(tmp_path):
-    run = make_run(tmp_path, [(-80, -80, 1000, "timeout")] * 50, HOVERS, HOVERS)
+    run = make_run(tmp_path, [(-80, -80, 1000, "timeout")] * 50, STALLS, STALLS)
     assert detect(run).verdict == "failing"
 
 
 def test_only_late_training_counts(tmp_path):
-    """Early hovering that training grew out of is not flagged."""
+    """Early stalling that training grew out of is not flagged."""
     early = [(900, 150, 1000, "timeout")] * 80
     late = [(250, 250, 300, "landed_on_pad")] * 20
     run = make_run(tmp_path, early + late, LANDS, LANDS)

@@ -34,7 +34,7 @@ class Outcome(StrEnum):
     LANDED_OFF_PAD = "landed_off_pad"
     CRASHED = "crashed"
     OUT_OF_BOUNDS = "out_of_bounds"
-    TIMEOUT = "timeout"  # hit the 1,000-step limit: the signature of hovering
+    TIMEOUT = "timeout"  # hit the 1,000-step limit: the signature of stalling
 
     @property
     def is_landing(self) -> bool:

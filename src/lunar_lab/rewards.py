@@ -5,7 +5,7 @@ produced, adds its own term, and passes the total up. The game's code is untouch
 
 All three express preferences about the same two things the built-in reward already
 cares about: being upright and moving slowly. What differs is *how* they pay for it,
-and that difference decides whether the agent lands or learns to hover.
+and that difference decides whether the agent lands or learns to stall.
 """
 
 import math
@@ -50,10 +50,14 @@ class UprightBonus(gym.Wrapper):
     """THE HACK. Pay `bonus * upright_and_slow(state)` on every frame.
 
     It sounds reasonable ("reward the lander for being steady"), but it pays for
-    *being* in a good state rather than for *getting* there. Hovering upright earns
-    about +1 per frame, up to +1,000 before the time limit, while the main engine
-    costs at most 0.3 per frame. Landing ends the episode and stops the payments, so
-    hovering until the timeout beats landing, and PPO can find that out.
+    *being* in a good state rather than for *getting* there. A lander sitting upright
+    on the pad earns about +1 per frame, up to +1,000 before the time limit. Coming to
+    rest ends the episode and stops the payments, so the best strategy is to never
+    come to rest.
+
+    What PPO actually found: land on the pad, then tap the side engines on ~40% of
+    frames. The game only ends a landing once the lander's physics body stops moving
+    and falls asleep; the taps keep it awake, at 0.03 fuel each, until the timeout.
     """
 
     def __init__(self, env: gym.Env, bonus: float = 1.0):
@@ -74,7 +78,7 @@ class PotentialShaping(gym.Wrapper):
     -phi(s_0) + gamma^T * phi(s_T), so no strategy can farm it. Ng, Harada & Russell
     (1999) prove that shaping of this form leaves the optimal policy unchanged.
 
-    Hovering in the good zone pays (gamma - 1) * phi per frame: a small fee, which is
+    Staying in the good zone pays (gamma - 1) * phi per frame: a small fee, which is
     exactly the "pay for getting better, and charge for waiting" fix.
 
     Two details the guarantee depends on:

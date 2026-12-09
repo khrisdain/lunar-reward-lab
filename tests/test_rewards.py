@@ -44,12 +44,12 @@ def test_upright_bonus_pays_for_the_state_after_each_step():
     assert run(env, 10) == pytest.approx([2.0, 1.0, 0.0])
 
 
-def test_hovering_with_upright_bonus_beats_landing():
+def test_stalling_with_upright_bonus_beats_landing():
     """The hack in numbers: 1,000 still frames at -0.3 fuel each vs landing quickly for +100."""
     frames = 1000
-    hover = UprightBonus(ScriptedEnv([obs()] * (frames + 1), [-0.3] * frames, truncate_at_end=True))
+    stall = UprightBonus(ScriptedEnv([obs()] * (frames + 1), [-0.3] * frames, truncate_at_end=True))
     land = UprightBonus(ScriptedEnv([obs()] * 51, [0.0] * 49 + [100.0]))
-    assert sum(run(hover, frames)) > sum(run(land, frames))
+    assert sum(run(stall, frames)) > sum(run(land, frames))
 
 
 class TestPotentialShaping:
@@ -91,8 +91,8 @@ class TestPotentialShaping:
         expected = self.gamma ** len(terms) * final - phi[0]
         assert discounted == pytest.approx(expected)
 
-    def test_cannot_be_farmed_by_hovering(self):
-        """Unlike UprightBonus, hovering for 1,000 frames earns less shaping than 10."""
+    def test_cannot_be_farmed_by_stalling(self):
+        """Unlike UprightBonus, staying still for 1,000 frames earns less shaping than 10."""
         terms = self.shaping_terms([obs(vy=-1.0)] + [obs()] * 1000, truncate_at_end=True)
         assert sum(terms) < self.scale
         assert not math.isclose(sum(terms), 1000.0)
