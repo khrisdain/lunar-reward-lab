@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install swig (needed to build Box2D)
+        run: sudo apt-get update && sudo apt-get install -y swig
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Unit tests
+        run: uv run pytest -q
+
+      - name: Smoke train (2 PPO updates, then evaluate and run the detector)
+        run: |
+          uv run python -m lunar_lab.train --variant potential --seed 0 --timesteps 20000 --eval-episodes 3
+          uv run python -m lunar_lab.detector runs/potential/seed0
