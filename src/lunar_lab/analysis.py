@@ -221,7 +221,8 @@ def plot_curves(curves: pd.DataFrame, out: Path) -> None:
     fig.legend(handles, labels, loc="lower center", ncol=4, frameon=False, fontsize=9)
     n_seeds = curves.groupby("variant")["seed"].nunique().min()
     fig.suptitle(
-        f"Training curves: mean of {n_seeds} seeds, shaded band = 95% confidence interval",
+        f"Training curves: mean of {n_seeds} seed{'s' if n_seeds != 1 else ''}, "
+        "shaded band = 95% confidence interval",
         x=0.01, ha="left", fontsize=12, color=TEXT,
     )  # fmt: skip
     fig.tight_layout(rect=(0, 0.07, 1, 0.95))

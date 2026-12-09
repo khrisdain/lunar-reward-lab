@@ -15,6 +15,7 @@ dependencies = [
     "pyyaml>=6.0.4",
     "scipy>=1.18.1",
     "stable-baselines3>=2.9.2",
+    "torch>=2.15.0",
 ]
 
 [build-system]
@@ -37,3 +38,13 @@ select = ["E", "F", "I", "B", "UP"]
 testpaths = ["tests"]
 pythonpath = ["tests"]
 filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
+
+# CI runs on Linux, where PyPI's torch bundles several GB of CUDA libraries.
+# Pull the CPU-only build there instead; macOS keeps the normal PyPI build.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
