@@ -1,2 +1,3 @@
-def hello() -> str:
-    return "Hello from lunar-lab!"
+"""Reward shaping and reward hacking experiments on Gymnasium LunarLander-v3."""
+
+__version__ = "0.1.0"
