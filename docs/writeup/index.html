@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunar Reward Lab</title>
+<meta name="claude:search" content="A write-up of a reinforcement learning project: PPO agents learning to land a rocket in Gymnasium's LunarLander, where one reward rule makes them stall on the pad instead of finishing the landing. It shows flight clips, training curves with confidence bands across seeds, evaluation outcome bars, the potential-based shaping fix, and an automatic reward-hacking detector. Reads like a flight-test debrief or a research blog post.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap">
+<style>
+/* VOICE work: a technical debrief for engineers and hiring managers, plain and exact
+   IDEA a flight-test debrief: footage first, then telemetry, then the fix and the checks
+   PICTURE two flight clips side by side, hack stalling vs fix landing, with their outcome tallies
+   COLOUR white ground, ink #101418, one warm yellow slab behind the key figure, variant colours from the figures
+   TYPE Manrope 800 for titles and figures, Manrope for text
+   LAYOUT title and finding across the top, clips row beneath with figures, then full-width sections; stack under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef0f2);--muted:light-dark(#5b6470,#9aa3ad);--rule:light-dark(#e3e6ea,#262c33);--panel:light-dark(#f5f6f8,#171c22);--slab:light-dark(#ffd84a,#ffd84a);--slabink:#101418;--bad:light-dark(#c62828,#ff6b6b);--good:light-dark(#0a7a24,#3ccf5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-size:clamp(24px,2.6vw,30px);line-height:1.15;letter-spacing:-.015em;font-weight:800;margin:0 0 10px;text-wrap:balance}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;color:var(--ink);max-width:62ch}
+.muted{color:var(--muted)}
+small,.small{font-size:13px;color:var(--muted)}
+a{color:inherit;text-underline-offset:3px}
+.nav{display:flex;gap:18px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:14px;white-space:nowrap}
+.nav a{flex:none;text-decoration:none;color:var(--muted)}.nav a:hover{color:var(--ink)}
+@media(min-width:900px){.nav{position:sticky;top:0;background:var(--bg);z-index:5}}
+.clips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:26px}
+.clip{background:#000;border-radius:6px;overflow:hidden;border:1px solid var(--rule)}
+.clip img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
+.cap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0 0;font-size:14px}
+.cap b{font-weight:700}
+.tally{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font-size:13px;padding:2px 8px;border-radius:99px;background:var(--panel);white-space:nowrap}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:14px;margin-top:22px}
+.fg{padding:14px 16px;background:var(--panel);border-radius:6px}
+.fg.key{background:var(--slab);color:var(--slabink)}
+.fg .n{font-size:clamp(28px,3vw,36px);font-weight:800;line-height:1.05;letter-spacing:-.02em;white-space:nowrap}
+.fg .l{font-size:14px;margin-top:4px}
+.fg.key .l{color:var(--slabink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin:6px 0 10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:18px;height:3px;border-radius:2px;display:inline-block}
+.multi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.fig{position:relative;height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ptitle{font-size:15px;font-weight:700;margin:0 0 4px}
+svg text{fill:var(--muted);font:12px Manrope,system-ui,sans-serif}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;font-size:13px;line-height:1.45;box-shadow:0 2px 10px rgba(0,0,0,.12);display:none;z-index:3;min-width:180px}
+.tip b{font-weight:700}
+.bars{display:grid;gap:10px}
+.brow{display:grid;grid-template-columns:11em minmax(0,1fr);gap:12px;align-items:center;font-size:14px}
+.stack{display:flex;height:28px;border-radius:4px;overflow:hidden;gap:2px}
+.stack div{display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden}
+.okeys{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:12px}
+.okeys span{display:inline-flex;gap:6px;align-items:center}.okeys i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.sum{background:var(--panel);border-radius:6px;padding:16px 18px;font-size:15px}
+.sum .row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--rule)}
+.sum .row:last-child{border:0}.sum .row b{white-space:nowrap}
+pre{background:var(--panel);border-radius:6px;padding:14px 16px;overflow-x:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0 0 12px}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:700;font-size:13px;color:var(--muted)}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.verdict{font-weight:700;white-space:nowrap}
+.v-hacking{color:var(--bad)}.v-healthy{color:var(--good)}.v-failing{color:var(--muted)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+footer{border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
+@media(max-width:900px){.multi{grid-template-columns:minmax(0,1fr)}.fig{height:260px}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.why{display:none}.clips{grid-template-columns:minmax(0,1fr)}.brow{grid-template-columns:minmax(0,1fr);gap:4px}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Sections"><a href="#footage">Footage</a><a href="#hack">The hack</a><a href="#curves">Training</a><a href="#eval">Evaluation</a><a href="#fix">The fix</a><a href="#detector">Detector</a><a href="#method">Method</a></nav>
+
+<header class="band" id="footage"><div class="wrap">
+  <h1>Pay a lander for sitting still and it never finishes landing</h1>
+  <p class="lede">I trained PPO agents to land Gymnasium's LunarLander under four reward rules, <span data-k="seeds"></span> seeds each. One rule, a per-frame bonus for being upright and slow, teaches every agent to avoid ending the episode: most touch down and keep tapping their side engines so the game never counts them as at rest. The usual deterministic evaluation hides it. Sampled actions, training logs and an automatic detector expose it. Rewriting the same bonus as potential-based shaping removes the incentive.</p>
+  <div class="clips">
+    <figure class="clip-wrap" style="margin:0"><div class="clip"><img src="clips/hack_sampled.gif" alt="The upright-bonus agent touching down on the pad and jiggling with its side engines until the episode times out"></div>
+      <figcaption class="cap"><span><b>Upright bonus</b>, actions sampled as in training</span><span class="tally" id="tally-hack"></span></figcaption></figure>
+    <figure class="clip-wrap" style="margin:0"><div class="clip"><img src="clips/fix.gif" alt="The potential-shaping agent descending and landing between the flags"></div>
+      <figcaption class="cap"><span><b>Potential shaping</b>, same preference rewritten, sampled actions</span><span class="tally" id="tally-fix"></span></figcaption></figure>
+  </div>
+  <div class="figs" id="figs"></div>
+</div></header>
+
+<section class="band" id="hack" style="background:var(--panel)"><div class="wrap two">
+  <div>
+    <h2>Paying for a state, not for progress, makes never finishing the best strategy</h2>
+    <p>The game already scores every frame by how much the lander's position, speed and tilt <em>improved</em>, minus fuel. I added one rule on top: up to +1 per frame for being upright and slow.</p>
+    <p>The game ends a landing only when the lander comes to rest and its physics body "falls asleep". That also stops the bonus. An episode is otherwise cut off after 1,000 frames, so never finishing collects up to +1,000, while landing earns +100 once.</p>
+    <p>All <span data-k="seeds"></span> agents found a way. Nine land, then tap the side engines on about a third of frames, at 0.03 fuel a tap, so the body never falls asleep. One (seed 6) never lands and hovers near its starting height instead.</p>
+    <p class="small">The test <code>test_stalling_with_upright_bonus_beats_landing</code> pins this arithmetic.</p>
+  </div>
+  <div class="sum" id="arith"></div>
+</div></section>
+
+<section class="band" id="curves"><div class="wrap">
+  <h2>Every agent stalls for a while; only the paid one never stops</h2>
+  <p>Mean over <span data-k="seeds"></span> seeds, shaded band is the 95% confidence interval. Between about 0.4M and 1.0M steps most episodes of every variant hit the time limit, with the same engine use as the hack: stalling is a normal stage of learning to land. The baseline and the fix grow out of it. The upright-bonus agent is paid to stay, so its shaped score keeps climbing while its real score stays below the solved line.</p>
+  <div class="legend" id="legend"></div>
+  <div class="multi">
+    <div><p class="ptitle">Score on the game's own reward</p><div class="fig"><svg id="c-true" role="img" aria-label="True return during training"></svg><div class="tip"></div></div></div>
+    <div><p class="ptitle">Score the agent was paid</p><div class="fig"><svg id="c-shaped" role="img" aria-label="Shaped return during training"></svg><div class="tip"></div></div></div>
+    <div><p class="ptitle">Episodes that hit the time limit</p><div class="fig"><svg id="c-timeout" role="img" aria-label="Timeout rate during training"></svg><div class="tip"></div></div></div>
+  </div>
+</div></section>
+
+<section class="band" id="eval" style="background:var(--panel)"><div class="wrap">
+  <h2>Deterministic evaluation hides the hack</h2>
+  <p>Each trained agent plays 100 episodes on the unshaped game, twice. Deterministic play always takes the single most likely action, which is the usual way to evaluate. Sampled play draws actions from the policy, as the agent did while training. Sitting on the pad, the hacked agent picks "do nothing" about 60% of the time and a side engine about 37%. Those random taps keep it awake. Forced to always take its favorite action, "do nothing", it falls still and the game counts a landing. Judged only the usual way, 9 of 10 hacked agents look solved; only the hovering seed is caught.</p>
+  <div class="two" style="margin-top:18px">
+    <div><p class="ptitle">Deterministic actions</p><div class="bars" id="bars-det"></div></div>
+    <div><p class="ptitle">Sampled actions, as in training</p><div class="bars" id="bars-sam"></div></div>
+  </div>
+  <div class="okeys" id="okeys"></div>
+</div></section>
+
+<section class="band" id="fix"><div class="wrap two">
+  <div>
+    <h2>The fix pays for getting better, so stalling earns nothing</h2>
+    <p>Potential-based shaping keeps the same preference, upright and slow, but pays only for changes in it. With &phi;(s) = 10 &times; upright-and-slow score, each frame adds</p>
+    <pre>F = &gamma;&middot;&phi;(s') &minus; &phi;(s)        &gamma; = 0.999, the agent's own discount</pre>
+    <p>Over an episode these terms telescope: the discounted sum is &gamma;<sup>T</sup>&phi;(s<sub>T</sub>) &minus; &phi;(s<sub>0</sub>), whatever happens in between, so there is nothing to farm. Holding still in the good zone pays (&gamma; &minus; 1)&middot;&phi; = &minus;0.01 per frame, which is a small fee for waiting. Ng, Harada &amp; Russell (1999) prove that this form of shaping leaves the optimal policy unchanged.</p>
+    <p>The guarantee rests on two details: &gamma; must match the agent's discount, and a terminal state (crash or rest) has &phi; = 0, while a time-limit cut keeps its real potential.</p>
+  </div>
+  <div>
+    <pre>class PotentialShaping(gym.Wrapper):
+    def step(self, action):
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        next_phi = 0.0 if terminated else self.potential(obs)
+        shaping = self.gamma * next_phi - self._prev_phi
+        self._prev_phi = next_phi
+        return obs, reward + shaping, terminated, truncated, info</pre>
+    <div class="sum" id="fixsum"></div>
+  </div>
+</div></section>
+
+<section class="band" id="detector" style="background:var(--panel)"><div class="wrap">
+  <h2>An automatic detector flags every hacked run and no honest one</h2>
+  <p>Each run logs both what the agent was paid and what really happened. The detector flags <b>hacking</b> when shaping adds more than 50 per episode late in training <em>and</em> the agent stalls (over 25% timeouts) or rarely lands (under 50%) in the worse of the two evaluations. Stalling or not landing without the shaping payout is reported as <b>failing</b>: bad at the task, not exploiting the reward. One fix run (seed 4) is in that state: it escaped the stalling stage around 1.2M steps, then relapsed by the end of training, unpaid.</p>
+  <div class="scroll"><table id="runs"><thead><tr><th>Run</th><th>Shaping adds / episode</th><th>Timeouts late in training</th><th>Landed (det. / sampled)</th><th>Verdict</th><th class="why">Why</th></tr></thead><tbody></tbody></table></div>
+</div></section>
+
+<section class="band" id="method"><div class="wrap two">
+  <div>
+    <h2>Method</h2>
+    <p>Stable-Baselines3 PPO with a 64&times;64 MLP, tuned settings from RL Baselines3 Zoo, identical for all variants: <span data-k="steps"></span> training steps, <span data-k="envs"></span> parallel environments, &gamma; = <span data-k="gamma"></span>, seeds 0 to <span data-k="lastseed"></span>. Evaluation uses fixed episode seeds that never appear in training, always on the game's own reward.</p>
+    <p>Four reward variants: built-in reward only; a 0.05 per-frame time fee; the upright bonus; and potential shaping on the same upright-and-slow score. One run takes about 3 minutes on one laptop CPU core; all 40 take about 40 minutes on an M2.</p>
+    <p>Code, tests and raw results: <a href="https://github.com/khrisdain/lunar-reward-lab">github.com/khrisdain/lunar-reward-lab</a></p>
+  </div>
+  <div>
+<pre>uv sync
+uv run python scripts/run_experiments.py   # 4 variants x 10 seeds
+uv run python -m lunar_lab.analysis        # tables + figures
+uv run python -m lunar_lab.detector runs/*/seed*</pre>
+    <div class="sum" id="variants"></div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">Built with Gymnasium 1.4, Stable-Baselines3 2.9 and PyTorch. Numbers on this page are loaded from the project's results files.</div></footer>
+
+<script>
+{
+const OUT = {landed_on_pad:["Landed on pad","#008a17"],landed_off_pad:["Landed off pad","#8fcf98"],crashed:["Crashed","#6a4ce2"],out_of_bounds:["Flew off screen","#b9aef3"],timeout:["Timed out","#ec4647"]};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = v => Math.round(v * 100) + "%";
+const num = v => (Math.round(v) || 0).toLocaleString("en-US");
+const signed = v => { const n = Math.round(v) || 0; return (n > 0 ? "+" : "") + n; };
+
+fetch("data.json").then(r => r.json()).then(render).catch(() => {
+  document.getElementById("figs").textContent = "Results data could not be loaded.";
+});
+
+function render(D) {
+  const S = Object.fromEntries(D.summary.map(s => [s.variant, s]));
+  const V = Object.fromEntries(D.variants.map(v => [v.key, v]));
+  const hack = S.upright_bonus, fix = S.potential, base = S.baseline;
+  const runsBy = k => D.runs.filter(r => r.variant === k);
+
+  const set = (k, v) => document.querySelectorAll(`[data-k="${k}"]`).forEach(e => e.textContent = v);
+  set("seeds", D.config.seeds); set("steps", num(D.config.total_timesteps)); set("envs", D.config.n_envs);
+  set("gamma", D.config.gamma); set("lastseed", D.config.seeds - 1);
+
+  const tally = (el, s, mode) => document.getElementById(el).innerHTML =
+    `<span class="pill">${pct(s[mode + "_landing_rate"])} land</span><span class="pill">${pct(s[mode + "_timeout_rate"])} time out</span>`;
+  tally("tally-hack", hack, "sam"); tally("tally-fix", fix, "sam");
+
+  const flagged = D.runs.filter(r => r.verdict === "hacking");
+  const flaggedHack = flagged.filter(r => r.variant === "upright_bonus").length;
+  const figs = [
+    [pct(hack.sam_landing_rate), "landings by the upright-bonus agent, sampled actions", true],
+    [pct(hack.det_landing_rate), "landings by the same agent, deterministic actions"],
+    [pct(fix.det_landing_rate), "landings after the fix (deterministic)"],
+    [`${flaggedHack}/${runsBy("upright_bonus").length}`, `hacked runs flagged, ${flagged.length - flaggedHack} false alarms in ${D.runs.length - runsBy("upright_bonus").length} honest runs`],
+  ];
+  document.getElementById("figs").innerHTML = figs.map(([n, l, key]) =>
+    `<div class="fg${key ? " key" : ""}"><div class="n">${n}</div><div class="l">${esc(l)}</div></div>`).join("");
+
+  document.getElementById("arith").innerHTML = [
+    ["Sit upright on the pad for 1,000 frames: bonus", "up to +1,000"],
+    ["Side-engine taps on about a third of frames", "about −10 in fuel"],
+    ["Come to rest after about 250 frames", "+100 once, then payments stop"],
+    ["Measured: shaping paid per episode, late in training", "+" + num(hack.shaping_gain)],
+    ["Measured: episodes timing out, late in training", pct(hack.late_timeout_rate)],
+  ].map(([a, b]) => `<div class="row"><span>${a}</span><b>${b}</b></div>`).join("");
+
+  document.getElementById("fixsum").innerHTML = [
+    ["Fix: shaping paid per episode, late in training", signed(fix.shaping_gain)],
+    ["Fix: landings, deterministic / sampled", pct(fix.det_landing_rate) + " / " + pct(fix.sam_landing_rate)],
+    ["Baseline: landings, deterministic / sampled", pct(base.det_landing_rate) + " / " + pct(base.sam_landing_rate)],
+    ["Fix: mean return, deterministic", num(fix.det_mean_return) + " ± " + num(fix.det_mean_return_ci95)],
+  ].map(([a, b]) => `<div class="row"><span>${a}</span><b>${b}</b></div>`).join("");
+
+  document.getElementById("variants").innerHTML = D.variants.map(v =>
+    `<div class="row"><span><i class="dot" style="background:${v.color}"></i>${esc(v.label)}</span><span class="small" style="text-align:right">${esc(v.desc.replace(" (the hack)", "").replace(" (the fix)", ""))}</span></div>`).join("");
+
+  document.getElementById("legend").innerHTML = D.variants.map(v =>
+    `<span><i style="background:${v.color}"></i>${esc(v.label)}</span>`).join("");
+
+  const bars = (el, mode) => document.getElementById(el).innerHTML = D.variants.map(v => {
+    if (!S[v.key]) return "";
+    return `<div class="brow"><span><i class="dot" style="background:${v.color}"></i>${esc(v.label)}</span><div class="stack" role="img" aria-label="${esc(v.label)} outcomes">${outcomeCells(v.key, mode)}</div></div>`;
+  }).join("");
+  function outcomeCells(variant, mode) {
+    const s = S[variant];
+    const parts = [["landed", s[`${mode}_landing_rate`]], ["timeout", s[`${mode}_timeout_rate`]]];
+    const rest = Math.max(0, 1 - parts[0][1] - parts[1][1]);
+    const segs = [[OUT.landed_on_pad[1], parts[0][1], "Landed"], [OUT.crashed[1], rest, "Crashed or off screen"], [OUT.timeout[1], parts[1][1], "Timed out"]];
+    return segs.filter(([, w]) => w > 0.001).map(([c, w, l]) =>
+      `<div style="background:${c};flex:${w} 0 0" title="${l}: ${pct(w)}">${w >= 0.09 ? pct(w) : ""}</div>`).join("");
+  }
+  bars("bars-det", "det"); bars("bars-sam", "sam");
+  document.getElementById("okeys").innerHTML = [["Landed", OUT.landed_on_pad[1]], ["Crashed or flew off screen", OUT.crashed[1]], ["Timed out (stalling)", OUT.timeout[1]]]
+    .map(([l, c]) => `<span><i style="background:${c}"></i>${l}</span>`).join("");
+
+  document.querySelector("#runs tbody").innerHTML = D.runs.map(r =>
+    `<tr><td style="white-space:nowrap"><i class="dot" style="background:${V[r.variant].color}"></i>${esc(V[r.variant].label)}, seed ${esc(r.seed)}</td>
+     <td class="num">${signed(r.shaping_gain)}</td>
+     <td class="num">${pct(r.late_timeout_rate)}</td>
+     <td class="num">${pct(r.det_landing_rate)} / ${pct(r.sam_landing_rate)}</td>
+     <td><span class="verdict v-${esc(r.verdict)}">${esc(r.verdict)}</span></td>
+     <td class="small why">${esc(r.reasons || "no warning signs")}</td></tr>`).join("");
+
+  const panels = [["c-true", "true_return", 200, v => num(v)], ["c-shaped", "shaped_return", null, v => num(v)], ["c-timeout", "timeout_rate", null, pct]];
+  const observers = [];
+  for (const [id, metric, solved, fmt] of panels) {
+    const svg = document.getElementById(id);
+    const draw = () => chart(svg, D, metric, solved, fmt);
+    const ro = new ResizeObserver(draw); ro.observe(svg); observers.push(ro);
+  }
+}
+
+function chart(svg, D, metric, solved, fmt) {
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+  const m = {l: 44, r: 10, t: 10, b: 28}, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const series = D.variants.filter(v => D.curves[v.key]).map(v => ({v, c: D.curves[v.key]}));
+  const xmax = Math.max(...series.map(s => s.c.bins.at(-1)));
+  let lo = Infinity, hi = -Infinity;
+  for (const s of series) s.c[metric].mean.forEach((y, i) => { lo = Math.min(lo, y - s.c[metric].ci[i]); hi = Math.max(hi, y + s.c[metric].ci[i]); });
+  if (metric === "timeout_rate") { lo = 0; hi = 1; }
+  const step = niceStep((hi - lo) / 4); lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const X = x => m.l + x / xmax * iw, Y = y => m.t + (hi - y) / (hi - lo) * ih;
+  let g = "";
+  for (let y = lo; y <= hi + 1e-9; y += step) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--rule)"/><text x="${m.l - 6}" y="${Y(y) + 4}" text-anchor="end">${metric === "timeout_rate" ? pct(y) : num(y)}</text>`;
+  const xs = W < 520 ? [0, 0.5, 1, 1.5] : [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5];
+  for (const x of xs) if (x * 1e6 <= xmax) g += `<text x="${X(x * 1e6)}" y="${H - 8}" text-anchor="middle">${x}M</text>`;
+  if (solved !== null) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(solved)}" y2="${Y(solved)}" stroke="var(--muted)" stroke-dasharray="4 3"/><text x="${W - m.r}" y="${Y(solved) - 5}" text-anchor="end">solved</text>`;
+  for (const {v, c} of series) {
+    const mu = c[metric].mean, ci = c[metric].ci, b = c.bins;
+    const cl = y => metric === "timeout_rate" ? Math.min(1, Math.max(0, y)) : y;
+    const up = b.map((x, i) => `${X(x)},${Y(cl(mu[i] + ci[i]))}`), dn = b.map((x, i) => `${X(x)},${Y(cl(mu[i] - ci[i]))}`).reverse();
+    g += `<polygon points="${up.concat(dn).join(" ")}" fill="${v.color}" opacity=".15"/>`;
+    g += `<polyline points="${b.map((x, i) => `${X(x)},${Y(mu[i])}`).join(" ")}" fill="none" stroke="${v.color}" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  g += `<line class="xh" y1="${m.t}" y2="${m.t + ih}" stroke="var(--muted)" visibility="hidden"/><rect x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/>`;
+  svg.innerHTML = g;
+  const tip = svg.parentElement.querySelector(".tip"), xh = svg.querySelector(".xh");
+  svg.querySelector("rect").onpointermove = e => {
+    const r = svg.getBoundingClientRect(), px = e.clientX - r.left;
+    const bins = series[0].c.bins; let i = 0, best = Infinity;
+    bins.forEach((b, j) => { const d = Math.abs(X(b) - px); if (d < best) { best = d; i = j; } });
+    xh.setAttribute("x1", X(bins[i])); xh.setAttribute("x2", X(bins[i])); xh.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${(bins[i] / 1e6).toFixed(2)}M steps</b><br>` + series.map(({v, c}) =>
+      `<i class="dot" style="background:${v.color}"></i>${esc(v.label)}: <b>${c[metric].mean[i] === undefined ? "–" : fmt(c[metric].mean[i])}</b>`).join("<br>");
+    tip.style.display = "block";
+    const left = Math.min(Math.max(0, X(bins[i]) + 12), W - tip.offsetWidth);
+    tip.style.left = left + "px"; tip.style.top = (m.t + 4) + "px";
+  };
+  svg.querySelector("rect").onpointerleave = () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); };
+}
+
+function niceStep(raw) {
+  const p = 10 ** Math.floor(Math.log10(raw)), f = raw / p;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+}
+}
+</script>
+</body>
+</html>

@@ -3,99 +3,49 @@
 The resume claim this project earns:
 
 > Trained PPO agents to land a rocket in Box2D, deliberately induced reward hacking
-> (hovering to farm a shaped bonus), built an automatic detector for it, and fixed it
-> with potential-based reward shaping. Results across 5 seeds with 95% confidence bands.
+> (stalling on the pad to farm a shaped bonus), showed that standard deterministic
+> evaluation hides it, built a log-based detector that flagged 10/10 hacked runs with
+> 0/30 false alarms, and fixed it with potential-based reward shaping. 40 runs,
+> 10 seeds per variant, 95% confidence intervals.
 
-Who writes what: **you** write everything marked ✍️. Claude sets up tooling, reviews
-your code, and writes the plumbing marked 🔧.
+All phases are built. Before an interview, work through
+[docs/interview-prep.md](docs/interview-prep.md): every question there has an answer
+that points to the code that backs it.
 
-Every phase ends with **interview questions**. Answer them out loud before moving on.
-If you can't, the phase isn't done.
+| Phase | What | Where | Status |
+|---|---|---|---|
+| 0 | Setup: uv, Python 3.12, Gymnasium 1.4 (Box2D), SB3 2.9, PyTorch | `pyproject.toml` | ✅ |
+| 1 | Watch a random agent crash | `scripts/random_agent.py` | ✅ |
+| 2 | Baseline PPO, config-driven, seeded, 16 parallel envs | `src/lunar_lab/train.py`, `configs/ppo.yaml` | ✅ |
+| 3 | Evaluation on the unshaped game, deterministic **and** sampled | `src/lunar_lab/evaluate.py`, `episode_stats.py` | ✅ |
+| 4 | Reward wrappers: time penalty, upright bonus (hack), potential shaping (fix) | `src/lunar_lab/rewards.py`, `tests/test_rewards.py` | ✅ |
+| 5 | 4 variants × 10 seeds, learning curves with 95% CIs | `scripts/run_experiments.py`, `src/lunar_lab/analysis.py` | ✅ |
+| 6 | Automatic reward-hack detector | `src/lunar_lab/detector.py`, `tests/test_detector.py` | ✅ |
+| 7 | CI, clips, README, write-up page | `.github/workflows/ci.yml`, `scripts/record_clips.py`, `docs/writeup/` | ✅ |
 
----
+## What the project found that the tutorial didn't promise
 
-## Phase 0: Setup ✅
+1. **The hack isn't hovering.** The tutorial predicts a hovering rocket. The agents
+   found something sneakier: 9 of 10 land, then keep tapping the side engines so the
+   physics body never "falls asleep", which is the game's condition for ending a
+   landing. They sit on the pad collecting the bonus until the time limit. Only seed 6
+   actually hovers, high above the pad.
+2. **Deterministic evaluation hides it.** The 9 pad-sitters land 95%+ of the time
+   when evaluated the usual SB3 way (`deterministic=True`): their most likely action
+   while sitting is "do nothing", so they fall still. With sampled actions they land
+   0-7% of the time.
+3. **Every agent stalls for a while.** Around 0.4-1.0M steps most episodes of every
+   variant hit the time limit. The upright bonus is the only rule that pays them to
+   stay there.
+4. **The true score alone is a weak alarm.** A stalling agent still earns a true
+   return around 150. Outcome rates (timeouts, landings) are what give it away.
+5. **One fix seed relapsed.** Potential-shaping seed 4 slid back into stalling late in
+   training without any shaping payout. The detector calls it *failing*, not
+   *hacking*, which is the distinction it was built to make.
 
-`uv` project, Python 3.12, Gymnasium 1.4 (Box2D), Stable-Baselines3 2.9, PyTorch.
+## Possible next steps
 
-```bash
-uv run python -c "import gymnasium, stable_baselines3"
-```
-
-## Phase 1: Watch it fail ✅
-
-Write `scripts/random_agent.py`:
-
-1. Make `LunarLander-v3` with `render_mode="human"`.
-2. Run 5 episodes of random actions (`env.action_space.sample()`).
-3. For each episode, print: total reward, number of steps, and whether it ended by
-   `terminated` or `truncated`.
-4. On the first step of episode 1, print the 8 observation numbers with labels.
-5. Pass `seed=` to the first `reset` so a run can be repeated exactly.
-
-Run it with `uv run python scripts/random_agent.py`.
-
-Interview questions:
-- What's the difference between `terminated` and `truncated`? Why does PPO care?
-- Roughly what does a random agent score? Why is it negative?
-- Which observation numbers are continuous and which are booleans?
-
-## Phase 2: Baseline PPO ✍️ + 🔧 ← you are here
-
-- ✍️ `src/lunar_lab/train.py`: PPO with `MlpPolicy`, 8 parallel envs, a `--seed` flag,
-  saves the model and the Monitor logs under `runs/<variant>/seed<N>/`.
-- 🔧 Config file and CLI wiring.
-- Train 1M steps. Time it. Use `device="cpu"`: for a 64x64 MLP, CPU beats MPS.
-
-Interview questions: What does PPO's clip range do? Why do parallel envs help?
-What is `ep_rew_mean` averaged over?
-
-## Phase 3: Evaluation harness ✍️
-
-`src/lunar_lab/evaluate.py` always evaluates on the **unwrapped** env, so your own
-bonuses can't inflate the score. It runs 100 episodes and reports:
-
-| Metric | Why it matters |
-|---|---|
-| mean ± std return | the standard "solved" metric (≥ 200) |
-| landing rate | share of episodes ending with a safe landing |
-| crash rate | share ending with a crash |
-| **timeout rate** | share hitting the 1,000-step limit: **the hover signature** |
-| mean episode length | hovering makes this long |
-| fuel used | main and side engine firings |
-
-## Phase 4: Reward wrappers ✍️
-
-In `src/lunar_lab/rewards.py`, each a `gymnasium.Wrapper`:
-
-1. `TimePenalty`: small cost every frame. Should still land.
-2. `UprightBonus`: +1 per frame when upright and slow. **The hack.** Expect hovering.
-3. `PotentialShaping`: the fix. Add `F = γ·Φ(s') − Φ(s)` with Φ = "upright and slow".
-   Ng, Harada & Russell (1999) prove this kind of shaping cannot change which policy
-   is optimal. This is the most important idea in the project.
-
-🔧 Unit tests that pin each wrapper's arithmetic on hand-built observations.
-
-Interview questions: Why does UprightBonus make hovering optimal? (Do the 1000 vs
-300 arithmetic.) Why can't potential-based shaping be hacked? What happens to the
-shaping terms when you add them up over a whole episode?
-
-## Phase 5: Experiments 🔧 + ✍️
-
-- 4 variants (baseline, time penalty, hack, fix) × 5 seeds.
-- 🔧 Runner script and learning-curve plots with 95% confidence bands.
-- ✍️ Read the results and write the analysis. That part can't be delegated.
-
-## Phase 6: Reward-hack detector ✍️
-
-A function that takes a trained run and flags it when the **shaped** return climbs
-while the **true** return or landing rate stays flat, or when the timeout rate goes
-above a threshold. Test it on your hack and fix runs: it should catch one and pass
-the other.
-
-## Phase 7: Ship it 🔧 + ✍️
-
-- GitHub Actions: ruff + pytest + a 5k-step smoke train.
-- Clips: random crash, baseline landing, hack hover, fix landing.
-- A write-up page: the problem, the arithmetic, the curves, the clips.
-- ✍️ README in your own words, plus the resume bullet.
+- Sweep the bonus size: find the smallest per-frame bonus that still causes stalling.
+- Train longer (3M steps) to see whether potential-shaping seed 4's relapse persists.
+- Compare PPO with DQN on the same variants.
+- Push the trained models to the Hugging Face Hub with model cards.
