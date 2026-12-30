@@ -108,6 +108,7 @@ uv run python scripts/run_experiments.py                   # all 4 variants x 10
 uv run python -m lunar_lab.analysis                        # results/summary.md + figures
 uv run python -m lunar_lab.detector runs/*/seed*           # verdict per run
 uv run python scripts/record_clips.py                      # GIFs in results/clips/
+uv run python scripts/watch_agent.py upright_bonus         # watch a trained agent fly live (any variant)
 uv run pytest
 ```
 
