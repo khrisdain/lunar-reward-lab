@@ -34,3 +34,6 @@ jobs:
         run: |
           uv run python -m lunar_lab.train --variant potential --seed 0 --timesteps 20000 --eval-episodes 3
           uv run python -m lunar_lab.detector runs/potential/seed0
+
+      - name: Watch script (no window)
+        run: uv run python scripts/watch_agent.py potential --episodes 1 --no-render
