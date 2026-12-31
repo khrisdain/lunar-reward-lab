@@ -55,8 +55,10 @@ Reward-hack detector (last 20% of training episodes):
    return around 150 in 9 of 10 seeds: everything but the +100 for coming to rest. It's the outcome
    rates (timeouts, landings) that give the hack away.
 4. **The same preference, written as a potential, can't be farmed.**
-   `F = γ·φ(s') − φ(s)` telescopes over an episode, so the shaping adds the same total
-   to every strategy (Ng, Harada & Russell, 1999). 9 of 10 agents trained with it are
+   `F = γ·φ(s') − φ(s)` telescopes: over an episode that ends, its discounted sum is
+   `−φ(s₀)`, whatever the agent did in between (Ng, Harada & Russell, 1999). An episode
+   cut off at the 1,000-frame limit can keep at most γ¹⁰⁰⁰·10 ≈ 3.7 points more, against
+   the hundreds the bonus pays. 9 of 10 agents trained with it are
    as good as the baseline (96% sampled landings). Seed 4 relapsed into stalling near
    the end of training without being paid for it (shaping −2 per episode), which the
    detector reports as *failing*, not *hacking*.

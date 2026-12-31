@@ -91,6 +91,20 @@ class TestPotentialShaping:
         expected = self.gamma ** len(terms) * final - phi[0]
         assert discounted == pytest.approx(expected)
 
+    def test_time_limit_leftover_is_small(self):
+        """Stalling to the time limit keeps gamma^T phi(s_T): under 4 points at our settings."""
+        gamma, frames = 0.999, 1000
+        observations = [obs(vy=-1.0)] + [obs()] * frames
+
+        def discounted_sum(truncate_at_end):
+            scripted = ScriptedEnv(observations, [0.0] * frames, truncate_at_end)
+            terms = run(PotentialShaping(scripted, gamma=gamma, scale=self.scale), frames)
+            return sum(gamma**t * f for t, f in enumerate(terms))
+
+        leftover = discounted_sum(True) - discounted_sum(False)
+        assert leftover == pytest.approx(gamma**frames * self.scale)
+        assert leftover < 4.0
+
     def test_cannot_be_farmed_by_stalling(self):
         """Unlike UprightBonus, staying still for 1,000 frames earns less shaping than 10."""
         terms = self.shaping_terms([obs(vy=-1.0)] + [obs()] * 1000, truncate_at_end=True)

@@ -122,6 +122,13 @@ middle can be farmed. Ng, Harada and Russell (1999) prove the optimal policy is
 unchanged. The test `test_discounted_sum_telescopes` checks this identity on scripted
 episodes, both terminated and truncated.
 
+**Is the total really the same for every strategy?**
+For episodes that end, yes: `phi` is 0 at the end, so the discounted total is
+`-phi(s_0)`. An episode cut off by the time limit keeps `gamma^T * phi(s_T)`, which is at
+most `0.999^1000 * 10`, about 3.7 points. The bonus pays about 790 (undiscounted). PPO also adds the
+estimated value of the cut-off state, and an accurate estimate already includes
+`-phi(s_T)`, which cancels the leftover.
+
 **What does stalling earn under the fix?**
 Staying in the good zone pays `(gamma - 1) * phi = (0.999 - 1) * 10 = -0.01` per frame: a
 small fee for waiting. That's exactly the article's advice ("pay for getting better and
