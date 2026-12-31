@@ -1,0 +1,11 @@
+variant,seed,timeout_rate,ground_frames,p_noop,p_main,p_side,noop_favorite
+upright_bonus,0,1.0,0.7713,0.6238,0.001,0.3751,0.9439
+upright_bonus,1,1.0,0.6831,0.5841,0.0013,0.4146,0.9889
+upright_bonus,2,1.0,0.7231,0.6419,0.0,0.3581,0.9911
+upright_bonus,3,1.0,0.7151,0.4647,0.0002,0.5351,0.9836
+upright_bonus,4,1.0,0.7617,0.6752,0.0003,0.3245,0.9904
+upright_bonus,5,1.0,0.7271,0.6673,0.001,0.3317,0.9888
+upright_bonus,6,1.0,0.0,nan,nan,nan,nan
+upright_bonus,7,0.85,0.7489,0.6948,0.0006,0.3046,0.9779
+upright_bonus,8,1.0,0.7215,0.5565,0.0013,0.4422,0.9893
+upright_bonus,9,1.0,0.7406,0.5757,0.0004,0.4239,0.986
