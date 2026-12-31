@@ -36,7 +36,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "scripts"]
 filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
 
 # CI runs on Linux, where PyPI's torch bundles several GB of CUDA libraries.
