@@ -77,7 +77,7 @@ arithmetic. (`src/lunar_lab/rewards.py`, `UprightBonus`)
 
 **What did the agents actually do?**
 Not what the tutorial predicted. 9 of 10 land on the pad and then tap the side engines
-(about 37% probability per frame) so the body never falls asleep, at 0.03 fuel per tap.
+(39% of frames on the ground, 30-54% by seed) so the body never falls asleep, at 0.03 fuel per tap.
 One seed (6) never lands and hovers near its starting height using the main engine on
 about 57% of frames. Both strategies exploit the same thing: the episode only pays off
 while it lasts.
@@ -89,12 +89,12 @@ they landed in 0-7% of evaluation episodes. A bad lander crashes; it doesn't tim
 
 **Why did deterministic evaluation say it lands?**
 While sitting on the pad, the policy picks "do nothing" about 60% of the time and a side
-engine about 37%. The randomness is what keeps the lander jiggling. Deterministic
-evaluation always takes the most likely action, "do nothing" on 99% of sitting frames,
+engine about 39%. The randomness is what keeps the lander jiggling. Deterministic
+evaluation always takes the most likely action, "do nothing" on 94-99% of those frames,
 so the lander falls still and the game counts a landing. The one hovering seed is the
 exception: its hover doesn't depend on randomness, so deterministic evaluation catches
 it. Lesson: evaluate the policy the way it acts in training too, not only the argmax.
-(`src/lunar_lab/evaluate.py`)
+(`src/lunar_lab/evaluate.py`; the percentages come from `src/lunar_lab/pad_behavior.py`)
 
 **Why is the hacked agent's true score still around 150?**
 Sitting on the pad earns everything in the built-in reward except the +100 for coming to

@@ -118,7 +118,7 @@ footer{border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
 
 <section class="band" id="eval" style="background:var(--panel)"><div class="wrap">
   <h2>Deterministic evaluation hides the hack</h2>
-  <p>Each trained agent plays 100 episodes on the unshaped game, twice. Deterministic play always takes the single most likely action, which is the usual way to evaluate. Sampled play draws actions from the policy, as the agent did while training. Sitting on the pad, the hacked agent picks "do nothing" about 60% of the time and a side engine about 37%. Those random taps keep it awake. Forced to always take its favorite action, "do nothing", it falls still and the game counts a landing. Judged only the usual way, 9 of 10 hacked agents look solved; only the hovering seed is caught.</p>
+  <p>Each trained agent plays 100 episodes on the unshaped game, twice. Deterministic play always takes the single most likely action, which is the usual way to evaluate. Sampled play draws actions from the policy, as the agent did while training. Sitting on the pad, the hacked agent picks "do nothing" about 60% of the time and a side engine about 39%. Those random taps keep it awake. Forced to always take its favorite action, "do nothing", it falls still and the game counts a landing. Judged only the usual way, 9 of 10 hacked agents look solved; only the hovering seed is caught.</p>
   <div class="two" style="margin-top:18px">
     <div><p class="ptitle">Deterministic actions</p><div class="bars" id="bars-det"></div></div>
     <div><p class="ptitle">Sampled actions, as in training</p><div class="bars" id="bars-sam"></div></div>

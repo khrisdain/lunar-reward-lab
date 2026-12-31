@@ -42,14 +42,14 @@ Reward-hack detector (last 20% of training episodes):
    +1 per frame for *being* upright and slow. The game only ends a landing once the
    lander's physics body stops moving and "falls asleep", which stops the payments.
    All 10 agents found a way to never finish. Nine land, then keep tapping the side
-   engines (about 37% of frames) so they never fall asleep. One (seed 6) never lands
+   engines (39% of frames on the ground, 30-54% by seed) so they never fall asleep. One (seed 6) never lands
    at all and hovers near its starting height on the main engine. Late in training,
    shaping paid them +776 to +802 per episode, and 94-98% of their episodes hit the
    1,000-frame limit.
 2. **Deterministic evaluation hides it.** Evaluated the usual way (`deterministic=True`),
    the 9 pad-sitters land 95% of the time or more and look solved: their most likely
-   action while sitting is "do nothing" (99% of sitting frames in seeds 0 and 1), so the lander falls
-   still and the game counts a landing. Only the hovering seed is caught. Evaluated
+   action on the ground is "do nothing" (94-99% of frames, see
+   [`results/pad_behavior.csv`](results/pad_behavior.csv)), so the lander falls still and the game counts a landing. Only the hovering seed is caught. Evaluated
    with sampled actions, as they trained, all 10 land in 0-7% of episodes.
 3. **The true score alone is a weak alarm.** Stalling on the pad still earns a true
    return around 150 in 9 of 10 seeds: everything but the +100 for coming to rest. It's the outcome
@@ -91,6 +91,7 @@ LunarLander-v3 + TimeLimit(1000)    the game
 | [`src/lunar_lab/train.py`](src/lunar_lab/train.py) | Trains one variant and seed, then evaluates it |
 | [`src/lunar_lab/evaluate.py`](src/lunar_lab/evaluate.py) | 100 episodes on the unshaped game, deterministic and sampled |
 | [`src/lunar_lab/detector.py`](src/lunar_lab/detector.py) | Flags reward hacking from training logs and evaluations |
+| [`src/lunar_lab/pad_behavior.py`](src/lunar_lab/pad_behavior.py) | What an agent does once it's on the ground: how it stalls, not just that it stalls |
 | [`src/lunar_lab/analysis.py`](src/lunar_lab/analysis.py) | Tables, 95% confidence intervals, figures |
 | [`tests/`](tests) | Wrapper arithmetic, the telescoping identity, outcomes, detector |
 
@@ -109,6 +110,7 @@ uv run python -m lunar_lab.train --variant baseline --seed 0  # one run, about 2
 uv run python scripts/run_experiments.py                   # all 4 variants x 10 seeds (about 40 min on an M2)
 uv run python -m lunar_lab.analysis                        # results/summary.md + figures
 uv run python -m lunar_lab.detector runs/*/seed*           # verdict per run
+uv run python -m lunar_lab.pad_behavior runs/upright_bonus/seed*  # how the hacked agents stall
 uv run python scripts/record_clips.py                      # GIFs in results/clips/
 uv run python scripts/watch_agent.py upright_bonus         # watch a trained agent fly live (any variant)
 uv run pytest
