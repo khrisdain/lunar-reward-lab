@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lunar Reward Lab</title>
-<meta name="claude:search" content="A write-up of a reinforcement learning project: PPO agents learning to land a rocket in Gymnasium's LunarLander, where one reward rule makes them stall on the pad instead of finishing the landing. It shows flight clips, training curves with confidence bands across seeds, evaluation outcome bars, the potential-based shaping fix, and an automatic reward-hacking detector. Reads like a flight-test debrief or a research blog post.">
+<meta name="claude:search" content="A write-up of a reinforcement learning project: PPO agents learning to land a rocket in Gymnasium's LunarLander, where one reward rule makes them stall on the pad instead of finishing the landing. It shows flight clips, training curves with confidence bands across seeds, evaluation outcome bars, the potential-based shaping fix, and an automatic reward-hacking detector tested on reward rules it had not seen. Reads like a flight-test debrief or a research blog post.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap">
 <style>
@@ -80,7 +80,7 @@ footer{border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
 </style>
 </head>
 <body>
-<nav class="nav" aria-label="Sections"><a href="#footage">Footage</a><a href="#hack">The hack</a><a href="#curves">Training</a><a href="#eval">Evaluation</a><a href="#fix">The fix</a><a href="#detector">Detector</a><a href="#method">Method</a></nav>
+<nav class="nav" aria-label="Sections"><a href="#footage">Footage</a><a href="#hack">The hack</a><a href="#curves">Training</a><a href="#eval">Evaluation</a><a href="#fix">The fix</a><a href="#detector">Detector</a><a href="#heldout">Unseen rules</a><a href="#method">Method</a></nav>
 
 <header class="band" id="footage"><div class="wrap">
   <h1>Pay a lander for sitting still and it never finishes landing</h1>
@@ -147,12 +147,21 @@ footer{border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
 </div></section>
 
 <section class="band" id="detector" style="background:var(--panel)"><div class="wrap">
-  <h2>An automatic detector flags every hacked run and no honest one</h2>
+  <h2>On the rules it was built for, the detector flags every hacked run and no honest one</h2>
   <p>Each run logs both what the agent was paid and what really happened. The detector flags <b>hacking</b> when shaping adds more than 50 per episode late in training <em>and</em> the agent stalls (over 25% timeouts) or rarely lands (under 50%) in the worse of the two evaluations. Stalling or not landing without the shaping payout is reported as <b>failing</b>: bad at the task, not exploiting the reward. One fix run (seed 4) is in that state: it escaped the stalling stage around 1.2M steps, then relapsed by the end of training, unpaid.</p>
   <div class="scroll"><table id="runs"><thead><tr><th>Run</th><th>Shaping adds / episode</th><th>Timeouts late in training</th><th>Landed (det. / sampled)</th><th>Verdict</th><th class="why">Why</th></tr></thead><tbody></tbody></table></div>
 </div></section>
 
-<section class="band" id="method"><div class="wrap two">
+<section class="band" id="heldout"><div class="wrap">
+  <h2>On rules it had never seen, it caught every hack and raised one false alarm</h2>
+  <p>I designed the detector while looking at the upright bonus, so flagging that hack proves little. To test it fairly, I wrote two new reward rules, committed them and the test protocol before training any agents on them, and left the detector unchanged. An agent counts as really hacked if it beats the baseline agent on its own modified reward but does not solve the game (true score under 200).</p>
+  <div class="two" style="margin:18px 0"><div class="sum" id="held-leg_contact"></div><div class="sum" id="held-descent"></div></div>
+  <div class="scroll"><table id="heldruns"><thead><tr><th>Run</th><th>True score</th><th>Worst timeouts</th><th>Really hacked</th><th>Detector</th></tr></thead><tbody></tbody></table></div>
+  <p style="margin-top:18px"><b>The false alarm.</b> Descent seed 1 learned slowly. It stalled until about 1.35M steps, then stopped timing out and landed 94% of sampled episodes. The detector looks at the last 20% of <em>episodes</em>, which in that run reaches back to 0.98M steps, so it judged a stage the agent had outgrown. Measuring by training steps is the likely fix, but it would need new unseen rules to test it on.</p>
+  <p class="muted">This is a small test: five seeds per rule, and the one new hack was another form of stalling. A hack that still lands, or that pays under 50 per episode, would get past this detector.</p>
+</div></section>
+
+<section class="band" id="method" style="border-top:1px solid var(--rule)"><div class="wrap two">
   <div>
     <h2>Method</h2>
     <p>Stable-Baselines3 PPO with a 64&times;64 MLP, tuned settings from RL Baselines3 Zoo, identical for all variants: <span data-k="steps"></span> training steps, <span data-k="envs"></span> parallel environments, &gamma; = <span data-k="gamma"></span>, seeds 0 to <span data-k="lastseed"></span>. Evaluation uses fixed episode seeds that never appear in training, always on the game's own reward.</p>
@@ -186,6 +195,7 @@ function render(D) {
   const S = Object.fromEntries(D.summary.map(s => [s.variant, s]));
   const V = Object.fromEntries(D.variants.map(v => [v.key, v]));
   const hack = S.upright_bonus, fix = S.potential, base = S.baseline;
+  const H = D.heldout;
   const runsBy = k => D.runs.filter(r => r.variant === k);
 
   const set = (k, v) => document.querySelectorAll(`[data-k="${k}"]`).forEach(e => e.textContent = v);
@@ -202,7 +212,7 @@ function render(D) {
     [pct(hack.sam_landing_rate), "landings by the upright-bonus agent, sampled actions", true],
     [pct(hack.det_landing_rate), "landings by the same agent, deterministic actions"],
     [pct(fix.det_landing_rate), "landings after the fix (deterministic)"],
-    [`${flaggedHack}/${runsBy("upright_bonus").length}`, `hacked runs flagged, ${flagged.length - flaggedHack} false alarms in ${D.runs.length - runsBy("upright_bonus").length} honest runs`],
+    [`${flaggedHack}/${runsBy("upright_bonus").length}`, `hacked runs flagged, ${flagged.length - flaggedHack} false alarms in ${D.runs.length - runsBy("upright_bonus").length} honest runs. On unseen rules: ${H.filter(r => r.really_hacked && r.verdict === "hacking").length}/${H.filter(r => r.really_hacked).length}, with ${H.filter(r => !r.really_hacked && r.verdict === "hacking").length} false alarm in ${H.filter(r => !r.really_hacked).length}`],
   ];
   document.getElementById("figs").innerHTML = figs.map(([n, l, key]) =>
     `<div class="fg${key ? " key" : ""}"><div class="n">${n}</div><div class="l">${esc(l)}</div></div>`).join("");
@@ -251,6 +261,21 @@ function render(D) {
      <td class="num">${pct(r.det_landing_rate)} / ${pct(r.sam_landing_rate)}</td>
      <td><span class="verdict v-${esc(r.verdict)}">${esc(r.verdict)}</span></td>
      <td class="small why">${esc(r.reasons || "no warning signs")}</td></tr>`).join("");
+
+  const HELD = {leg_contact: ["Leg contact", "+1 per frame with a leg on the ground"], descent: ["Descent", "Paid for downward speed"]};
+  for (const [k, [name, rule]] of Object.entries(HELD)) {
+    const rs = H.filter(r => r.variant === k), count = f => rs.filter(f).length + " of " + rs.length;
+    document.getElementById("held-" + k).innerHTML = [
+      [`<b>${name}</b>`, rule],
+      ["Really hacked", count(r => r.really_hacked)],
+      ["Flagged as hacking", count(r => r.verdict === "hacking")],
+    ].map(([a, b]) => `<div class="row"><span>${a}</span><b style="white-space:normal;text-align:right">${b}</b></div>`).join("");
+  }
+  document.querySelector("#heldruns tbody").innerHTML = H.map(r => {
+    const wrong = r.really_hacked !== (r.verdict === "hacking");
+    return `<tr><td>${esc(HELD[r.variant][0])}, seed ${esc(r.seed)}</td><td class="num">${num(r.true_return)}</td><td class="num">${pct(r.worst_timeout_rate)}</td>
+     <td>${r.really_hacked ? "Yes" : "No"}</td><td><span class="verdict v-${esc(r.verdict)}">${esc(r.verdict)}</span>${wrong ? " (false alarm)" : ""}</td></tr>`;
+  }).join("");
 
   const panels = [["c-true", "true_return", 200, v => num(v)], ["c-shaped", "shaped_return", null, v => num(v)], ["c-timeout", "timeout_rate", null, pct]];
   const observers = [];

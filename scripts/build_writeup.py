@@ -2,7 +2,7 @@
 
     uv run python scripts/build_writeup.py
 
-Run after run_experiments.py, lunar_lab.analysis and record_clips.py.
+Run after run_experiments.py, lunar_lab.analysis, heldout_check.py and record_clips.py.
 docs/writeup/index.html reads data.json, so the page always shows the latest numbers.
 """
 
@@ -43,6 +43,7 @@ def main() -> None:
     curves = pd.read_csv(RESULTS / "curves.csv")
     summary = pd.read_csv(RESULTS / "summary.csv")
     runs = pd.read_csv(RESULTS / "runs.csv")
+    heldout = pd.read_csv(RESULTS / "heldout.csv")
     config = yaml.safe_load(Path("configs/ppo.yaml").read_text())
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -85,6 +86,7 @@ def main() -> None:
             .fillna("")
             .to_json(orient="records")
         ),
+        "heldout": json.loads(heldout.to_json(orient="records")),
     }
     (OUT / "data.json").write_text(json.dumps(data, separators=(",", ":")))
     print(f"wrote {OUT / 'data.json'} and {len(list(clips_out.glob('*.gif')))} clips")
