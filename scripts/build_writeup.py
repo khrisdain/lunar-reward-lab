@@ -43,7 +43,9 @@ def main() -> None:
     curves = pd.read_csv(RESULTS / "curves.csv")
     summary = pd.read_csv(RESULTS / "summary.csv")
     runs = pd.read_csv(RESULTS / "runs.csv")
-    heldout = pd.read_csv(RESULTS / "heldout.csv")
+    heldout = pd.concat(
+        [pd.read_csv(RESULTS / f) for f in ("heldout.csv", "heldout_round2.csv")], ignore_index=True
+    )
     config = yaml.safe_load(Path("configs/ppo.yaml").read_text())
 
     OUT.mkdir(parents=True, exist_ok=True)
