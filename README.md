@@ -70,6 +70,21 @@ Reward-hack detector (last 20% of training episodes):
    true return per episode. The detector flags runs where shaping pays a lot *and* the
    agent stalls or doesn't land in the worse of the two evaluations: 10 of 10 hacked
    runs flagged, 0 of 30 honest runs.
+7. **On reward rules it had never seen, it caught every hack and raised one false alarm.**
+   The detector was designed while looking at the upright bonus, so it was then tested,
+   unchanged, on two new rules, with the protocol committed before training
+   ([`scripts/heldout_check.py`](scripts/heldout_check.py),
+   [`results/heldout.csv`](results/heldout.csv)):
+
+   | New rule | Really hacked | Flagged | What happened |
+   |---|---|---|---|
+   | +1 per frame with a leg on the ground | 5/5 | 5/5 | Stalls on the pad again |
+   | Paid for downward speed | 0/5 | 1/5 | All five land normally |
+
+   The false alarm (descent seed 1) learned slowly: it stalled until about 1.35M steps,
+   then landed every time. The detector's "last 20% of episodes" reaches back to 0.98M
+   steps in that run, so it judged a phase the agent had outgrown. This is a small test:
+   five seeds per rule, and the only new hack was another form of stalling.
 
 ![Training curves](results/figures/learning_curves.png)
 ![Evaluation outcomes](results/figures/outcomes.png)
@@ -111,6 +126,8 @@ uv run python scripts/run_experiments.py                   # all 4 variants x 10
 uv run python -m lunar_lab.analysis                        # results/summary.md + figures
 uv run python -m lunar_lab.detector runs/*/seed*           # verdict per run
 uv run python -m lunar_lab.pad_behavior runs/upright_bonus/seed*  # how the hacked agents stall
+uv run python scripts/run_experiments.py --variants leg_contact descent --seeds 0 1 2 3 4  # held-out rules
+uv run python scripts/heldout_check.py                     # detector vs held-out rules
 uv run python scripts/record_clips.py                      # GIFs in results/clips/
 uv run python scripts/watch_agent.py upright_bonus         # watch a trained agent fly live (any variant)
 uv run pytest

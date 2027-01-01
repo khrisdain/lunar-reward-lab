@@ -161,8 +161,25 @@ the combination: paid well for not doing the job.
 Honestly, they were set by reasoning, not fitted: 50 is a fraction of the +100 landing
 bonus, 25% timeouts is far above the about 1% a trained honest agent shows. They're
 tested on synthetic runs (`tests/test_detector.py`), including the case where
-deterministic evaluation looks fine. A fair criticism is that the signals are specific
-to "stalling" hacks. A hack that ends episodes early would need a different signal.
+deterministic evaluation looks fine. The real check was a held-out test, next.
+
+**Did you test it on a hack it hadn't seen?**
+Yes. I committed two new reward rules and the test protocol before training any agents
+on them, and didn't touch the detector. "Really hacked" was decided separately: the agent
+beats the baseline on its own reward but doesn't solve the game. Paying for leg contact
+was hacked in 5 of 5 seeds, and all 5 were flagged. Paying for downward speed was hacked
+in 0 of 5, and 1 was flagged: a false alarm. (`scripts/heldout_check.py`)
+
+**What caused the false alarm?**
+That agent learned slowly and stalled until about 1.35M of 1.5M steps, then landed every
+time. "Late training" means the last 20% of *episodes*, and stalled episodes are long, so
+few of them cover many steps: the window reached back to 0.98M. Measuring it in timesteps
+is the obvious fix. I didn't apply it and report a perfect score, because these runs
+would then no longer be a fair test.
+
+**What is still untested?**
+Hacks that aren't stalling. The leg-contact hack is a new payment but the same behavior.
+A hack that still lands, or that pays under 50 per episode, would get past the detector.
 
 ## Experiment design
 

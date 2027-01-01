@@ -43,8 +43,15 @@ that points to the code that backs it.
    training without any shaping payout. The detector calls it *failing*, not
    *hacking*, which is the distinction it was built to make.
 
+6. **The detector generalized, with a flaw.** On two reward rules it was not built on, it
+   flagged 5 of 5 hacked runs and 1 of 5 honest ones. "Last 20% of episodes" can reach
+   back into the stalling stage when an agent learns slowly.
+
 ## Possible next steps
 
+- Define "late training" by timesteps rather than episodes, then test that on *new*
+  held-out rules (the current ones are used up once they guide a change).
+- Find a hack that isn't stalling, and see whether the detector notices.
 - Sweep the bonus size: find the smallest per-frame bonus that still causes stalling.
 - Train longer (3M steps) to see whether potential-shaping seed 4's relapse persists.
 - Compare PPO with DQN on the same variants.
