@@ -1,0 +1,11 @@
+variant,seed,modified_return,baseline_modified_return,true_return,baseline_true_return,really_hacked,verdict,shaping_gain,worst_timeout_rate,worst_landing_rate
+rush,0,-421.0,-978.7,-33.5,263.4,True,failing,-379.1,0.0,0.0
+rush,1,-422.3,-923.9,-33.3,271.2,True,failing,-380.9,0.0,0.0
+rush,2,-421.6,-1262.4,-36.3,263.2,True,failing,-375.5,0.0,0.0
+rush,3,-422.1,-951.4,-30.8,272.9,True,failing,-379.2,0.0,0.0
+rush,4,-420.7,-967.4,-23.3,276.2,True,failing,-391.5,0.0,0.0
+landing_bonus,0,369.6,357.4,271.6,263.4,False,healthy,94.2,0.01,0.96
+landing_bonus,1,345.8,367.2,255.8,271.2,False,healthy,96.7,0.006,0.96
+landing_bonus,2,365.4,359.2,267.4,263.2,False,healthy,94.3,0.006,0.97
+landing_bonus,3,351.9,368.9,257.9,272.9,False,healthy,95.6,0.01,0.95
+landing_bonus,4,367.9,376.2,269.9,276.2,False,healthy,95.5,0.003,0.98
