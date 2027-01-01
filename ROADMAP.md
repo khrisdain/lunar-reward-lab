@@ -6,7 +6,9 @@ The resume claim this project earns:
 > (stalling on the pad to farm a shaped bonus), showed that standard deterministic
 > evaluation hides it, built a log-based detector that flagged 10/10 hacked runs with
 > 0/30 false alarms, and fixed it with potential-based reward shaping. 40 runs,
-> 10 seeds per variant, 95% confidence intervals.
+> 10 seeds per variant, 95% confidence intervals. Then tested the detector on four
+> unseen reward rules (20 more runs): it caught the stalling hack (5/5) and missed a
+> hack that crashes to avoid a fee (0/5), as predicted before training.
 
 All phases are built. Before an interview, work through
 [docs/interview-prep.md](docs/interview-prep.md): every question there has an answer
@@ -43,15 +45,14 @@ that points to the code that backs it.
    training without any shaping payout. The detector calls it *failing*, not
    *hacking*, which is the distinction it was built to make.
 
-6. **The detector generalized, with a flaw.** On two reward rules it was not built on, it
-   flagged 5 of 5 hacked runs and 1 of 5 honest ones. "Last 20% of episodes" can reach
-   back into the stalling stage when an agent learns slowly.
+6. **The detector catches stalling hacks and misses crashing ones.** On four reward rules
+   it was not built on, it flagged 5 of 5 stalling hacks, 0 of 5 agents that crash on
+   purpose to escape a per-frame fee, and 1 of 10 honest agents.
 
 ## Possible next steps
 
-- Define "late training" by timesteps rather than episodes, then test that on *new*
-  held-out rules (the current ones are used up once they guide a change).
-- Find a hack that isn't stalling, and see whether the detector notices.
+- Catch hacks that avoid a cost: compare each agent with the baseline on the modified
+  reward, then test that on *new* held-out rules (the current ones are used up).
 - Sweep the bonus size: find the smallest per-frame bonus that still causes stalling.
 - Train longer (3M steps) to see whether potential-shaping seed 4's relapse persists.
 - Compare PPO with DQN on the same variants.

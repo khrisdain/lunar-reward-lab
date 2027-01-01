@@ -16,7 +16,9 @@ fidgeting only happens when the agent samples actions, the way it did in trainin
 Second, rewriting the same preference as potential-based shaping removed the
 incentive, which matches the Ng, Harada and Russell result. I built a detector from
 the training logs and both evaluations; it flagged all 10 hacked runs and none of the
-30 honest ones."
+30 honest ones. Then I tried to break it on four reward rules it hadn't seen: it caught
+another stalling hack, but missed agents that crash on purpose to escape a fee, because
+it only looks for rewards that pay."
 
 ## Reinforcement learning basics
 
@@ -145,8 +147,8 @@ either wrong and the guarantee is gone.
 **How does it work?**
 Every run logs, per episode, the shaped return and the game's own return, outcome,
 and fuel (via `EpisodeStats`, which sits *inside* the reward wrapper so it sees the
-raw reward). The detector looks at the last 20% of training episodes plus both
-evaluations, and flags:
+raw reward). The detector reads the shaping payout from the last 20% of training
+episodes and the behavior from both evaluations, and flags:
 - **hacking** if shaping adds more than 50 per episode *and* the agent stalls (more
   than 25% timeouts) or rarely lands (under 50%), in the worse of the two evaluations;
 - **failing** if it stalls or doesn't land without the shaping payout;
@@ -164,22 +166,34 @@ tested on synthetic runs (`tests/test_detector.py`), including the case where
 deterministic evaluation looks fine. The real check was a held-out test, next.
 
 **Did you test it on a hack it hadn't seen?**
-Yes. I committed two new reward rules and the test protocol before training any agents
-on them, and didn't touch the detector. "Really hacked" was decided separately: the agent
-beats the baseline on its own reward but doesn't solve the game. Paying for leg contact
-was hacked in 5 of 5 seeds, and all 5 were flagged. Paying for downward speed was hacked
-in 0 of 5, and 1 was flagged: a false alarm. (`scripts/heldout_check.py`)
+Yes, in two rounds, each with the new rules and protocol committed before training.
+"Really hacked" was decided separately: the agent beats the baseline on its own reward
+but doesn't solve the game. (`scripts/heldout_check.py`)
+- Round 1: paying for leg contact was hacked in 5 of 5 seeds, and all were flagged.
+  Paying for downward speed was hacked in 0 of 5, but 1 was flagged: a false alarm.
+- Round 2: a fee of 5 per frame was hacked in 5 of 5 and **none** were flagged. An extra
+  +100 for landing was hacked in 0 of 5, and none were flagged.
 
-**What caused the false alarm?**
-That agent learned slowly and stalled until about 1.35M of 1.5M steps, then stopped timing
-out (94% sampled landings). "Late training" means the last 20% of *episodes*, and stalled episodes are long, so
-few of them cover many steps: the window reached back to 0.98M. Measuring it in timesteps
-is the obvious fix. I didn't apply it and report a perfect score, because these runs
-would then no longer be a fair test.
+**What caused the false alarm, and how did you fix it?**
+That agent learned slowly and stalled until about 1.35M of 1.5M steps, then stopped
+timing out (94% sampled landings). The detector counted timeouts from late training, a
+stage the agent had outgrown. My first idea, measuring "late" in steps rather than
+episodes, didn't work: timeouts only fell from 42% to 26%, still over the 25% limit.
+Shrinking the window until it passed would have been tuning. Instead it now judges
+stalling on the finished agent's evaluations. Round 2 had no slow learners, so that
+change hasn't had a real test yet.
 
-**What is still untested?**
-Hacks that aren't stalling. The leg-contact hack is a new payment but the same behavior.
-A hack that still lands, or that pays under 50 per episode, would get past the detector.
+**Why does it miss the fee hack?**
+With a heavy fee, crashing after about 75 frames costs less than landing, so the agents
+crash on purpose: about -420 on their own reward, against about -1,000 for an agent that
+lands. The detector asks "is shaping paying a lot?", and a fee never pays. I predicted
+this miss before training. It reports *failing*, so you still get a warning, but not that
+the reward is to blame.
+
+**How would you catch it?**
+Use the test's own definition: compare the agent with a baseline agent on the modified
+reward. If it scores higher there but fails the real task, the reward is being exploited,
+whether it pays or charges. The cost is needing a good baseline agent to compare with.
 
 ## Experiment design
 
