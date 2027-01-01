@@ -67,7 +67,9 @@ def ci95(values) -> float:
 
 
 def find_runs(runs_dir: Path) -> list[Path]:
-    return sorted(p.parent for p in runs_dir.glob("*/seed*/eval.json"))
+    """Finished runs of the four main variants. Held-out runs (heldout.py) are left out."""
+    found = (p.parent for p in runs_dir.glob("*/seed*/eval.json"))
+    return sorted(run for run in found if run.parent.name in VARIANT_ORDER)
 
 
 def binned_curve(run_dir: Path) -> pd.DataFrame:
