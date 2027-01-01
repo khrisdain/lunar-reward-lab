@@ -58,3 +58,17 @@ def test_only_late_training_counts(tmp_path):
     late = [(250, 250, 300, "landed_on_pad")] * 20
     run = make_run(tmp_path, early + late, LANDS, LANDS)
     assert detect(run, Thresholds(late_fraction=0.2)).verdict == "healthy"
+
+
+def test_slow_learner_that_stopped_stalling_is_healthy(tmp_path):
+    """Paid, and still stalling in half of late training, but the finished agent lands."""
+    late = [(310, 250, 1000, "timeout")] * 10 + [(310, 250, 300, "landed_on_pad")] * 10
+    run = make_run(tmp_path, [(310, 250, 1000, "timeout")] * 80 + late, LANDS, LANDS)
+    report = detect(run)
+    assert report.late_timeout_rate == 0.5
+    assert report.verdict == "healthy"
+
+
+def test_training_timeouts_count_when_there_is_no_evaluation(tmp_path):
+    run = make_run(tmp_path, [(900, 150, 1000, "timeout")] * 50)
+    assert detect(run).verdict == "hacking"
