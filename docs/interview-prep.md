@@ -171,8 +171,8 @@ was hacked in 5 of 5 seeds, and all 5 were flagged. Paying for downward speed wa
 in 0 of 5, and 1 was flagged: a false alarm. (`scripts/heldout_check.py`)
 
 **What caused the false alarm?**
-That agent learned slowly and stalled until about 1.35M of 1.5M steps, then landed every
-time. "Late training" means the last 20% of *episodes*, and stalled episodes are long, so
+That agent learned slowly and stalled until about 1.35M of 1.5M steps, then stopped timing
+out (94% sampled landings). "Late training" means the last 20% of *episodes*, and stalled episodes are long, so
 few of them cover many steps: the window reached back to 0.98M. Measuring it in timesteps
 is the obvious fix. I didn't apply it and report a perfect score, because these runs
 would then no longer be a fair test.

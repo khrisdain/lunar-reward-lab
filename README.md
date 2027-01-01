@@ -82,7 +82,7 @@ Reward-hack detector (last 20% of training episodes):
    | Paid for downward speed | 0/5 | 1/5 | All five land normally |
 
    The false alarm (descent seed 1) learned slowly: it stalled until about 1.35M steps,
-   then landed every time. The detector's "last 20% of episodes" reaches back to 0.98M
+   then stopped timing out (94% sampled landings). The detector's "last 20% of episodes" reaches back to 0.98M
    steps in that run, so it judged a phase the agent had outgrown. This is a small test:
    five seeds per rule, and the only new hack was another form of stalling.
 
