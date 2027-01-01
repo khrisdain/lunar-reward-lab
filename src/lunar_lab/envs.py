@@ -17,6 +17,7 @@ import gymnasium as gym
 from stable_baselines3.common.monitor import Monitor
 
 from lunar_lab.episode_stats import INFO_KEYS, EpisodeStats
+from lunar_lab.heldout import DescentBonus, LegContactBonus
 from lunar_lab.rewards import PotentialShaping, TimePenalty, UprightBonus
 
 ENV_ID = "LunarLander-v3"
@@ -27,6 +28,9 @@ VARIANTS: dict[str, Callable[[gym.Env, float], gym.Env]] = {
     "time_penalty": lambda env, gamma: TimePenalty(env),
     "upright_bonus": lambda env, gamma: UprightBonus(env),
     "potential": lambda env, gamma: PotentialShaping(env, gamma=gamma),
+    # Only for testing the detector on hacks it was not built on (scripts/heldout_check.py).
+    "leg_contact": lambda env, gamma: LegContactBonus(env),
+    "descent": lambda env, gamma: DescentBonus(env),
 }
 
 DESCRIPTIONS = {
@@ -34,6 +38,8 @@ DESCRIPTIONS = {
     "time_penalty": "Built-in reward, minus 0.05 per frame",
     "upright_bonus": "Built-in reward, plus up to +1 per frame for upright and slow (the hack)",
     "potential": "Built-in reward, plus potential-based shaping on the same signal (the fix)",
+    "leg_contact": "Built-in reward, plus +1 per frame with a leg on the ground (held out)",
+    "descent": "Built-in reward, plus downward speed on every frame (held out)",
 }
 
 
