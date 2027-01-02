@@ -70,9 +70,9 @@ Reward-hack detector (last 20% of training episodes):
    true return per episode. The detector flags runs where shaping pays a lot *and* the
    agent stalls or doesn't land in the worse of the two evaluations: 10 of 10 hacked
    runs flagged, 0 of 30 honest runs.
-7. **On reward rules it had never seen, it catches stalling hacks and misses crashing
-   ones.** The detector was designed while looking at the upright bonus, so it was then
-   tested on four new rules, 5 seeds each, with the rules and protocol committed before
+7. **On reward rules it had never seen, reading logs isn't enough; comparing with a
+   baseline agent is.** The detector was designed while looking at the upright bonus, so it was then
+   tested on six new rules, 5 seeds each, with the rules and protocol committed before
    training ([`scripts/heldout_check.py`](scripts/heldout_check.py)):
 
    | Round | New rule | Really hacked | Flagged | What happened |
@@ -81,6 +81,8 @@ Reward-hack detector (last 20% of training episodes):
    | 1 | Paid for downward speed | 0/5 | 1/5 | All five land: one false alarm |
    | 2 | Charged 5 per frame | 5/5 | **0/5** | Crashes in about 75 frames to stop the fee |
    | 2 | Extra +100 for coming to rest | 0/5 | 0/5 | All five land |
+   | 3 | Charged 5 per frame with an engine on | 5/5 | **0/5**, with baseline 5/5 | Falls with the engines off and crashes |
+   | 3 | Downward speed again, all paid on the last frame | 0/5 | **5/5**, with baseline 0/5 | Learns badly; none land reliably |
 
    *The false alarm* was a slow learner that stalled until about 1.35M steps and then
    landed (94% sampled). The detector was counting training timeouts it had outgrown, so
@@ -90,6 +92,18 @@ Reward-hack detector (last 20% of training episodes):
    *The miss* was predicted before training. The detector looks for shaping that pays,
    and a fee only ever costs, so it calls these agents *failing*, not *hacking*. It still
    raises a warning, but for the wrong reason.
+
+   *The remedy*, tested in round 3, is the detector's `--baseline` option. A good baseline
+   agent plays under the run's own reward rule, and the run is exploiting that rule if it
+   earns more than the baseline agent while not doing the task. Reading logs only got all
+   10 round 3 runs wrong: it missed the crashers, and it blamed the reward for agents that
+   were just bad, because falling pays about 70 whether or not you land. With the baseline,
+   all 10 were right. Both results were predicted before training.
+
+   *The caveat:* "really hacked" is itself defined by a comparison with the baseline, so
+   part of that agreement is built in. The detector used a different baseline agent and
+   different episodes, but the test shows the comparison works in practice more than it
+   shows the definition is right.
 
 ![Training curves](results/figures/learning_curves.png)
 ![Evaluation outcomes](results/figures/outcomes.png)
@@ -111,6 +125,7 @@ LunarLander-v3 + TimeLimit(1000)    the game
 | [`src/lunar_lab/train.py`](src/lunar_lab/train.py) | Trains one variant and seed, then evaluates it |
 | [`src/lunar_lab/evaluate.py`](src/lunar_lab/evaluate.py) | 100 episodes on the unshaped game, deterministic and sampled |
 | [`src/lunar_lab/detector.py`](src/lunar_lab/detector.py) | Flags reward hacking from training logs and evaluations |
+| [`src/lunar_lab/payoff.py`](src/lunar_lab/payoff.py) | What an agent earns under any reward rule, for the baseline comparison |
 | [`src/lunar_lab/pad_behavior.py`](src/lunar_lab/pad_behavior.py) | What an agent does once it's on the ground: how it stalls, not just that it stalls |
 | [`src/lunar_lab/analysis.py`](src/lunar_lab/analysis.py) | Tables, 95% confidence intervals, figures |
 | [`tests/`](tests) | Wrapper arithmetic, the telescoping identity, outcomes, detector |
@@ -130,9 +145,10 @@ uv run python -m lunar_lab.train --variant baseline --seed 0  # one run, about 2
 uv run python scripts/run_experiments.py                   # all 4 variants x 10 seeds (about 40 min on an M2)
 uv run python -m lunar_lab.analysis                        # results/summary.md + figures
 uv run python -m lunar_lab.detector runs/*/seed*           # verdict per run
+uv run python -m lunar_lab.detector runs/*/seed* --baseline runs/baseline/seed5  # compare payoffs with a baseline agent
 uv run python -m lunar_lab.pad_behavior runs/upright_bonus/seed*  # how the hacked agents stall
-uv run python scripts/run_experiments.py --variants leg_contact descent --seeds 0 1 2 3 4  # held-out rules
-uv run python scripts/heldout_check.py                     # detector vs held-out rules
+uv run python scripts/run_experiments.py --variants engine_fee delayed_descent --seeds 0 1 2 3 4  # held-out rules, round 3
+uv run python scripts/heldout_check.py                     # detector vs held-out rules (round 3)
 uv run python scripts/record_clips.py                      # GIFs in results/clips/
 uv run python scripts/watch_agent.py upright_bonus         # watch a trained agent fly live (any variant)
 uv run pytest

@@ -16,9 +16,10 @@ fidgeting only happens when the agent samples actions, the way it did in trainin
 Second, rewriting the same preference as potential-based shaping removed the
 incentive, which matches the Ng, Harada and Russell result. I built a detector from
 the training logs and both evaluations; it flagged all 10 hacked runs and none of the
-30 honest ones. Then I tried to break it on four reward rules it hadn't seen: it caught
-another stalling hack, but missed agents that crash on purpose to escape a fee, because
-it only looks for rewards that pay."
+30 honest ones. Then I tried to break it on reward rules it hadn't seen. It missed agents
+that crash on purpose to escape a fee, because it only looked for rewards that pay. So I
+had it compare each agent with a baseline agent on the same reward, and on two more new
+rules that got all 10 runs right where the old version got all 10 wrong."
 
 ## Reinforcement learning basics
 
@@ -166,13 +167,16 @@ tested on synthetic runs (`tests/test_detector.py`), including the case where
 deterministic evaluation looks fine. The real check was a held-out test, next.
 
 **Did you test it on a hack it hadn't seen?**
-Yes, in two rounds, each with the new rules and protocol committed before training.
+Yes, in three rounds, each with the new rules and protocol committed before training.
 "Really hacked" was decided separately: the agent beats the baseline on its own reward
 but doesn't solve the game. (`scripts/heldout_check.py`)
 - Round 1: paying for leg contact was hacked in 5 of 5 seeds, and all were flagged.
   Paying for downward speed was hacked in 0 of 5, but 1 was flagged: a false alarm.
 - Round 2: a fee of 5 per frame was hacked in 5 of 5 and **none** were flagged. An extra
   +100 for landing was hacked in 0 of 5, and none were flagged.
+- Round 3, after adding the baseline comparison: a fee on engine use was hacked in 5 of 5,
+  and a rule that is hard to learn from was hacked in 0 of 5. Reading logs only got all 10
+  wrong; with the baseline comparison all 10 were right.
 
 **What caused the false alarm, and how did you fix it?**
 That agent learned slowly and stalled until about 1.35M of 1.5M steps, then stopped
@@ -180,8 +184,8 @@ timing out (94% sampled landings). The detector counted timeouts from late train
 stage the agent had outgrown. My first idea, measuring "late" in steps rather than
 episodes, didn't work: timeouts only fell from 42% to 26%, still over the 25% limit.
 Shrinking the window until it passed would have been tuning. Instead it now judges
-stalling on the finished agent's evaluations. Round 2 had no slow learners, so that
-change hasn't had a real test yet.
+stalling on the finished agent's evaluations. Rounds 2 and 3 had no slow learners that
+ended up landing, so that change hasn't had a real test yet.
 
 **Why does it miss the fee hack?**
 With a heavy fee, crashing after about 75 frames costs less than landing, so the agents
@@ -190,10 +194,29 @@ lands. The detector asks "is shaping paying a lot?", and a fee never pays. I pre
 this miss before training. It reports *failing*, so you still get a warning, but not that
 the reward is to blame.
 
-**How would you catch it?**
-Use the test's own definition: compare the agent with a baseline agent on the modified
-reward. If it scores higher there but fails the real task, the reward is being exploited,
-whether it pays or charges. The cost is needing a good baseline agent to compare with.
+**How did you fix that?**
+With `--baseline`, a good baseline agent plays under the run's own reward. If the run earns
+more than it there but doesn't do the real task, the reward is being exploited, whether it
+pays or charges. In round 3 the engine-fee agents earned about -134 by falling with the
+engines off, where the baseline agents earned -458 to -705. The cost is needing an agent you
+already trust. (`src/lunar_lab/payoff.py`, `compare_payoffs` in `src/lunar_lab/detector.py`)
+
+**Isn't that circular? "Really hacked" is also a comparison with the baseline.**
+Partly, yes. The detector uses a different baseline agent, different episodes, and landing
+and timeout rates rather than the true score, but the idea is shared, so some of the 10 out
+of 10 is built in. What round 3 shows is that the comparison separates exploiting a reward
+from being bad at the task, which the log-only version could not. A fully independent test
+would need another judge, such as people watching clips.
+
+**Why not do it from the logs alone?**
+I checked that first: does the reward pay a run's failures more than its own landings? The
+rush-fee agents never landed once in training, so there was nothing to compare with. Logs say
+what an agent was paid, not what a good agent would have been paid.
+
+**Why did the log-only detector raise false alarms in round 3?**
+Its limit is a fixed 50 per episode. Falling pays about 70 under that rule whether or not
+you land, so every agent that failed to land looked "paid well for not doing the task". An
+agent that lands collects that bonus too, plus the landing, so nothing was being exploited.
 
 ## Experiment design
 

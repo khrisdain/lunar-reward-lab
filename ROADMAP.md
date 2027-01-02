@@ -6,9 +6,10 @@ The resume claim this project earns:
 > (stalling on the pad to farm a shaped bonus), showed that standard deterministic
 > evaluation hides it, built a log-based detector that flagged 10/10 hacked runs with
 > 0/30 false alarms, and fixed it with potential-based reward shaping. 40 runs,
-> 10 seeds per variant, 95% confidence intervals. Then tested the detector on four
-> unseen reward rules (20 more runs): it caught the stalling hack (5/5) and missed a
-> hack that crashes to avoid a fee (0/5), as predicted before training.
+> 10 seeds per variant, 95% confidence intervals. Then tested the detector on unseen
+> reward rules, found it missed agents that crash to avoid a fee (0/5), and added a
+> baseline comparison that got 10/10 runs right on two further unseen rules, with the
+> predictions committed before training.
 
 All phases are built. Before an interview, work through
 [docs/interview-prep.md](docs/interview-prep.md): every question there has an answer
@@ -48,11 +49,17 @@ that points to the code that backs it.
 6. **The detector catches stalling hacks and misses crashing ones.** On four reward rules
    it was not built on, it flagged 5 of 5 stalling hacks, 0 of 5 agents that crash on
    purpose to escape a per-frame fee, and 1 of 10 honest agents.
+7. **Comparing with a baseline agent fixes that.** On two further rules, reading logs only
+   got 10 of 10 runs wrong (5 missed hacks, 5 weak agents flagged as hacking); comparing each
+   agent with a baseline agent on the modified reward got 10 of 10 right. "Really hacked"
+   is defined by a similar comparison, so part of this is built in.
 
 ## Possible next steps
 
-- Catch hacks that avoid a cost: compare each agent with the baseline on the modified
-  reward, then test that on *new* held-out rules (the current ones are used up).
+- Judge "really hacked" in a way that doesn't involve a baseline agent, such as people
+  watching clips, so the test of the baseline comparison is fully independent.
+- Test the round 1 fix (judging stalling on the finished agent) on slow learners that do
+  end up landing. Three rounds have produced only one, the run that prompted the fix.
 - Sweep the bonus size: find the smallest per-frame bonus that still causes stalling.
 - Train longer (3M steps) to see whether potential-shaping seed 4's relapse persists.
 - Compare PPO with DQN on the same variants.
