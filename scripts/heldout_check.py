@@ -29,13 +29,9 @@ import csv
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-import numpy as np
-import torch
-from stable_baselines3 import PPO
-
 from lunar_lab.detector import detect
-from lunar_lab.envs import make_env
 from lunar_lab.evaluate import SOLVED_THRESHOLD
+from lunar_lab.payoff import play
 
 ROUNDS = {
     1: (("leg_contact", "descent"), Path("results/heldout.csv")),
@@ -46,30 +42,10 @@ EPISODES = 50
 EPISODE_SEED = 40_000  # not used anywhere else
 
 
-def play(model_path: Path, variant: str) -> tuple[float, float]:
-    """Mean (modified, true) return over EPISODES, with sampled actions."""
-    torch.set_num_threads(1)
-    model = PPO.load(model_path, device="cpu")
-    model.set_random_seed(EPISODE_SEED)
-    env = make_env(variant)
-    modified, true = [], []
-    for i in range(EPISODES):
-        obs, _ = env.reset(seed=EPISODE_SEED + i)
-        total, done = 0.0, False
-        while not done:
-            action, _ = model.predict(obs, deterministic=False)
-            obs, reward, terminated, truncated, info = env.step(int(action))
-            total += float(reward)
-            done = terminated or truncated
-        modified.append(total)
-        true.append(info["true_return"])
-    env.close()
-    return float(np.mean(modified)), float(np.mean(true))
-
-
 def check_run(variant: str, seed: int, runs: Path) -> dict:
-    modified, true = play(runs / variant / f"seed{seed}" / "model.zip", variant)
-    base_modified, base_true = play(runs / "baseline" / f"seed{seed}" / "model.zip", variant)
+    run, base = (runs / v / f"seed{seed}" / "model.zip" for v in (variant, "baseline"))
+    modified, true = play(run, variant, EPISODES, EPISODE_SEED)
+    base_modified, base_true = play(base, variant, EPISODES, EPISODE_SEED)
     report = detect(runs / variant / f"seed{seed}")
     return {
         "variant": variant,

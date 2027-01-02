@@ -72,3 +72,26 @@ def test_slow_learner_that_stopped_stalling_is_healthy(tmp_path):
 def test_training_timeouts_count_when_there_is_no_evaluation(tmp_path):
     run = make_run(tmp_path, [(900, 150, 1000, "timeout")] * 50)
     assert detect(run).verdict == "hacking"
+
+
+CRASHES = {"timeout_rate": 0.0, "landing_rate": 0.0}
+FEE_HACK = [(-420, -30, 75, "crashed")] * 50
+
+
+def test_fee_hack_needs_a_baseline_to_be_called_hacking(tmp_path):
+    """Crashing to escape a fee: shaping never pays, but it beats what a lander would earn."""
+    run = make_run(tmp_path, FEE_HACK, CRASHES, CRASHES)
+    assert detect(run).verdict == "failing"
+    assert detect(run, payoffs=(-420, -1000)).verdict == "hacking"
+
+
+def test_bad_agent_that_earns_less_than_the_baseline_is_failing(tmp_path):
+    """Shaping adds 100, but a lander earns more, so the reward is not what is wrong."""
+    run = make_run(tmp_path, [(0, -100, 75, "crashed")] * 50, CRASHES, CRASHES)
+    assert detect(run).verdict == "hacking"
+    assert detect(run, payoffs=(0, 350)).verdict == "failing"
+
+
+def test_beating_the_baseline_while_landing_is_healthy(tmp_path):
+    run = make_run(tmp_path, [(370, 270, 300, "landed_on_pad")] * 50, LANDS, LANDS)
+    assert detect(run, payoffs=(370, 350)).verdict == "healthy"
