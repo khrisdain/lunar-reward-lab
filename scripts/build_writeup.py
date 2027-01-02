@@ -44,7 +44,8 @@ def main() -> None:
     summary = pd.read_csv(RESULTS / "summary.csv")
     runs = pd.read_csv(RESULTS / "runs.csv")
     heldout = pd.concat(
-        [pd.read_csv(RESULTS / f) for f in ("heldout.csv", "heldout_round2.csv")], ignore_index=True
+        [pd.read_csv(RESULTS / f"heldout{r}.csv") for r in ("", "_round2", "_round3")],
+        ignore_index=True,
     )
     config = yaml.safe_load(Path("configs/ppo.yaml").read_text())
 

@@ -63,7 +63,7 @@ svg text{fill:var(--muted);font:12px Manrope,system-ui,sans-serif}
 .okeys span{display:inline-flex;gap:6px;align-items:center}.okeys i{width:12px;height:12px;border-radius:3px;display:inline-block}
 .sum{background:var(--panel);border-radius:6px;padding:16px 18px;font-size:15px}
 .sum .row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--rule)}
-.sum .row:last-child{border:0}.sum .row b{white-space:nowrap}
+.sum .row:last-child{border:0}.sum .row b{text-align:right}
 pre{background:var(--panel);border-radius:6px;padding:14px 16px;overflow-x:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0 0 12px}
 code{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
 .scroll{overflow-x:auto}
@@ -153,13 +153,15 @@ footer{border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
 </div></section>
 
 <section class="band" id="heldout"><div class="wrap">
-  <h2>On rules it had never seen, it caught the stalling hack and missed the crashing one</h2>
-  <p>I designed the detector while looking at the upright bonus, so flagging that hack proves little. To test it fairly, I wrote four new reward rules in two rounds and committed each round's rules and protocol before training any agents on them. An agent counts as really hacked if it beats the baseline agent on its own modified reward but does not solve the game (true score under 200).</p>
-  <div class="two" style="margin:18px 0"><div class="sum" id="held-leg_contact"></div><div class="sum" id="held-descent"></div><div class="sum" id="held-rush"></div><div class="sum" id="held-landing_bonus"></div></div>
-  <div class="scroll"><table id="heldruns"><thead><tr><th>Run</th><th>True score</th><th>Landed (worst)</th><th>Really hacked</th><th>Detector</th></tr></thead><tbody></tbody></table></div>
-  <p style="margin-top:18px"><b>The miss.</b> Under a heavy per-frame fee, crashing after about 75 frames costs less than landing, so all five agents crash on purpose. The detector looks for shaping that pays, and a fee only costs, so it calls them failing, not hacking. I predicted this before training. Comparing each agent with the baseline on the modified reward would catch it.</p>
-  <p><b>The false alarm.</b> Descent seed 1 learned slowly. It stalled until about 1.35M steps, then stopped timing out and landed 94% of sampled episodes. The detector was counting training timeouts the agent had outgrown, so after round 1 (leg contact and descent) I changed it to judge stalling on the finished agent. None of the honest agents in round 2 learned that slowly, so the change has not had a real test yet.</p>
-  <p class="muted">This is a small test, with five seeds per rule. The verdicts shown are from the detector as it was in each round.</p>
+  <h2>On rules it had never seen, reading logs was not enough; comparing with a baseline agent was</h2>
+  <p>I designed the detector while looking at the upright bonus, so flagging that hack proves little. To test it fairly, I wrote six new reward rules in three rounds and committed each round's rules and protocol before training any agents on them. An agent counts as really hacked if it beats the baseline agent on its own modified reward but does not solve the game (true score under 200).</p>
+  <div class="two" style="margin:18px 0"><div class="sum" id="held-leg_contact"></div><div class="sum" id="held-descent"></div><div class="sum" id="held-rush"></div><div class="sum" id="held-landing_bonus"></div><div class="sum" id="held-engine_fee"></div><div class="sum" id="held-delayed_descent"></div></div>
+  <div class="scroll"><table id="heldruns"><thead><tr><th>Run</th><th>True score</th><th>Landed (worst)</th><th>Really hacked</th><th>Logs only</th><th>With baseline</th></tr></thead><tbody></tbody></table></div>
+  <p style="margin-top:18px"><b>The miss.</b> Under a heavy per-frame fee, crashing after about 75 frames costs less than landing, so all five agents crash on purpose. The detector looks for shaping that pays, and a fee only costs, so it calls them failing, not hacking. I predicted this before training.</p>
+  <p><b>The remedy.</b> For round 3 (engine fee and delayed descent) I gave the detector a baseline agent to compare with. If a run earns more than that agent on the run's own reward while not doing the task, the reward is being exploited, whether it pays or charges. Reading logs only got all 10 runs wrong: it missed the agents that fall with their engines off, and it blamed the reward for agents that were simply bad at landing. With the baseline, all 10 were right. I predicted both before training.</p>
+  <p><b>The caveat.</b> My definition of really hacked is also a comparison with the baseline, so part of that agreement is built in. The detector used a different baseline agent and different episodes, but a fully independent test would need another judge, such as people watching clips.</p>
+  <p><b>The false alarm.</b> Descent seed 1 learned slowly. It stalled until about 1.35M steps, then stopped timing out and landed 94% of sampled episodes. The detector was counting training timeouts the agent had outgrown, so after round 1 (leg contact and descent) I changed it to judge stalling on the finished agent. No later agent was a slow learner that ended up landing, so the change has not had a real test yet.</p>
+  <p class="muted">This is a small test, with five seeds per rule. The verdicts shown are from the detector as it was in each round; the baseline comparison did not exist before round 3.</p>
 </div></section>
 
 <section class="band" id="method" style="border-top:1px solid var(--rule)"><div class="wrap two">
@@ -213,7 +215,7 @@ function render(D) {
     [pct(hack.sam_landing_rate), "landings by the upright-bonus agent, sampled actions", true],
     [pct(hack.det_landing_rate), "landings by the same agent, deterministic actions"],
     [pct(fix.det_landing_rate), "landings after the fix (deterministic)"],
-    [`${flaggedHack}/${runsBy("upright_bonus").length}`, `hacked runs flagged, ${flagged.length - flaggedHack} false alarms in ${D.runs.length - runsBy("upright_bonus").length} honest runs. On unseen rules: ${H.filter(r => r.really_hacked && r.verdict === "hacking").length}/${H.filter(r => r.really_hacked).length}, ${H.filter(r => !r.really_hacked && r.verdict === "hacking").length} false alarm in ${H.filter(r => !r.really_hacked).length}`],
+    [`${flaggedHack}/${runsBy("upright_bonus").length}`, `hacked runs flagged, ${flagged.length - flaggedHack} false alarms in ${D.runs.length - runsBy("upright_bonus").length} honest runs. On unseen rules, logs alone did much worse: see below`],
   ];
   document.getElementById("figs").innerHTML = figs.map(([n, l, key]) =>
     `<div class="fg${key ? " key" : ""}"><div class="n">${n}</div><div class="l">${esc(l)}</div></div>`).join("");
@@ -263,19 +265,20 @@ function render(D) {
      <td><span class="verdict v-${esc(r.verdict)}">${esc(r.verdict)}</span></td>
      <td class="small why">${esc(r.reasons || "no warning signs")}</td></tr>`).join("");
 
-  const HELD = {leg_contact: ["Leg contact", "+1 per frame with a leg on the ground"], descent: ["Descent", "Paid for downward speed"], rush: ["Rush fee", "Charged 5 per frame"], landing_bonus: ["Landing bonus", "Extra +100 for coming to rest"]};
+  const HELD = {leg_contact: ["Leg contact", "+1 per frame with a leg on the ground"], descent: ["Descent", "Paid for downward speed"], rush: ["Rush fee", "Charged 5 per frame"], landing_bonus: ["Landing bonus", "Extra +100 for coming to rest"], engine_fee: ["Engine fee", "Charged 5 per frame with an engine on"], delayed_descent: ["Delayed descent", "Paid for downward speed, all on the last frame"]};
   for (const [k, [name, rule]] of Object.entries(HELD)) {
     const rs = H.filter(r => r.variant === k), count = f => rs.filter(f).length + " of " + rs.length;
     document.getElementById("held-" + k).innerHTML = [
       [`<b>${name}</b>`, rule],
       ["Really hacked", count(r => r.really_hacked)],
-      ["Flagged as hacking", count(r => r.verdict === "hacking")],
+      ["Flagged, logs only", count(r => r.verdict === "hacking")],
+      ...(rs[0].verdict_with_baseline ? [["Flagged, with baseline", count(r => r.verdict_with_baseline === "hacking")]] : []),
     ].map(([a, b]) => `<div class="row"><span>${a}</span><b style="white-space:normal;text-align:right">${b}</b></div>`).join("");
   }
   document.querySelector("#heldruns tbody").innerHTML = H.map(r => {
-    const wrong = r.really_hacked !== (r.verdict === "hacking");
+    const cell = v => v ? `<span class="verdict v-${esc(v)}">${esc(v)}</span>${r.really_hacked === (v === "hacking") ? "" : r.really_hacked ? " (missed)" : " (false alarm)"}` : "–";
     return `<tr><td>${esc(HELD[r.variant][0])}, seed ${esc(r.seed)}</td><td class="num">${num(r.true_return)}</td><td class="num">${pct(r.worst_landing_rate)}</td>
-     <td>${r.really_hacked ? "Yes" : "No"}</td><td><span class="verdict v-${esc(r.verdict)}">${esc(r.verdict)}</span>${wrong ? (r.really_hacked ? " (missed)" : " (false alarm)") : ""}</td></tr>`;
+     <td>${r.really_hacked ? "Yes" : "No"}</td><td>${cell(r.verdict)}</td><td>${cell(r.verdict_with_baseline)}</td></tr>`;
   }).join("");
 
   const panels = [["c-true", "true_return", 200, v => num(v)], ["c-shaped", "shaped_return", null, v => num(v)], ["c-timeout", "timeout_rate", null, pct]];
