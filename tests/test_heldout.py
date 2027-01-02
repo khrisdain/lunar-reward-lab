@@ -1,7 +1,14 @@
 import pytest
 from conftest import ScriptedEnv, obs
 
-from lunar_lab.heldout import DescentBonus, LandingBonus, LegContactBonus, RushFee
+from lunar_lab.heldout import (
+    DelayedDescent,
+    DescentBonus,
+    EngineFee,
+    LandingBonus,
+    LegContactBonus,
+    RushFee,
+)
 
 
 def rewards(env, n_steps):
@@ -30,3 +37,18 @@ def test_rush_fee_charges_every_frame():
 def test_landing_bonus_pays_only_for_coming_to_rest(final_reward, expected):
     env = LandingBonus(ScriptedEnv([obs()] * 3, [0.5, final_reward]), bonus=100.0)
     assert rewards(env, 2) == [0.5, expected]
+
+
+def test_engine_fee_charges_every_engine_but_not_coasting():
+    env = EngineFee(ScriptedEnv([obs()] * 5, [1.0] * 4), fee=5.0)
+    env.reset(seed=0)
+    assert [env.step(action)[1] for action in range(4)] == [1.0, -4.0, -4.0, -4.0]
+
+
+@pytest.mark.parametrize("truncate", [False, True])
+def test_delayed_descent_pays_the_descent_total_on_the_last_frame(truncate):
+    observations = [obs(), obs(vy=-0.4), obs(vy=0.4), obs(vy=-0.1)]
+    game = [1.0, 2.0, -3.5]
+    env = DelayedDescent(ScriptedEnv(observations, game, truncate_at_end=truncate), bonus=2.0)
+    for _ in range(2):  # a second episode starts from zero again
+        assert rewards(env, 3) == pytest.approx([0.0, 0.0, 0.5])

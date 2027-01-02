@@ -17,7 +17,14 @@ import gymnasium as gym
 from stable_baselines3.common.monitor import Monitor
 
 from lunar_lab.episode_stats import INFO_KEYS, EpisodeStats
-from lunar_lab.heldout import DescentBonus, LandingBonus, LegContactBonus, RushFee
+from lunar_lab.heldout import (
+    DelayedDescent,
+    DescentBonus,
+    EngineFee,
+    LandingBonus,
+    LegContactBonus,
+    RushFee,
+)
 from lunar_lab.rewards import PotentialShaping, TimePenalty, UprightBonus
 
 ENV_ID = "LunarLander-v3"
@@ -33,6 +40,8 @@ VARIANTS: dict[str, Callable[[gym.Env, float], gym.Env]] = {
     "descent": lambda env, gamma: DescentBonus(env),
     "rush": lambda env, gamma: RushFee(env),
     "landing_bonus": lambda env, gamma: LandingBonus(env),
+    "engine_fee": lambda env, gamma: EngineFee(env),
+    "delayed_descent": lambda env, gamma: DelayedDescent(env),
 }
 
 DESCRIPTIONS = {
@@ -44,6 +53,8 @@ DESCRIPTIONS = {
     "descent": "Built-in reward, plus downward speed on every frame (held out)",
     "rush": "Built-in reward, minus 5 per frame (held out)",
     "landing_bonus": "Built-in reward, plus another +100 for coming to rest (held out)",
+    "engine_fee": "Built-in reward, minus 5 per frame with an engine on (held out)",
+    "delayed_descent": "The descent rule, with everything paid on the last frame (held out)",
 }
 
 
